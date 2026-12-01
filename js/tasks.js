@@ -36,7 +36,7 @@ export function taskRow(t, td = today()) {
   const meta = [
     `<span class="tag ${q === 1 ? "gold" : q === 3 ? "terra" : ""}">${QUAD[q].t.toLowerCase()}</span>`,
     t.day !== td || t.time ? `<span${late ? ' style="color:var(--bad)"' : ""}>${esc(deadline(t, td))}</span>` : "",
-    t.goal_id ? `<span>цель: ${esc(goalName(t.goal_id).toLowerCase())}</span>` : "",
+    t.goal_id ? `<span>→ ${esc(goalName(t.goal_id))}</span>` : `<span>входящие</span>`,
     t.repeat ? "<span>🔁</span>" : "", t.remind_at && !t.reminded ? "<span>🔔</span>" : "", t.moves ? `<span>↪×${t.moves}</span>` : "",
   ].filter(Boolean).join("");
   return `<div class="task${t.done_at ? " done" : ""}" data-id="${t.id}"><button class="ck${t.done_at ? " on" : ""}" aria-label="Готово"></button>
@@ -62,7 +62,7 @@ export function taskSheet(t0, onChange) {
     <div class="row" style="margin-top:6px"><button class="btn sm" id="nod">Без срока</button><button class="btn sm" data-d="0">Сегодня</button><button class="btn sm" data-d="1">Завтра</button></div>
     <div class="row2"><div><label class="f">🔔 Напомнить</label><select id="tr">${REMIND.map(([v, l]) => `<option value="${v}" ${v === guessRemind(t) ? "selected" : ""}>${l}</option>`).join("")}</select></div>
       <div><label class="f">🔁 Повтор</label><select id="trp">${REPEAT.map(([v, l]) => `<option value="${v}" ${(t.repeat || "") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
-    <div class="row2"><div><label class="f">Цель</label><select id="tg"><option value="">— без цели —</option>${goals.map((g) => `<option value="${g.id}" ${t.goal_id === g.id ? "selected" : ""}>${esc(g.title)}</option>`).join("")}</select></div>
+    <div class="row2"><div><label class="f">Вектор</label><select id="tg"><option value="">— во «Входящие» —</option>${goals.map((g) => `<option value="${g.id}" ${t.goal_id === g.id ? "selected" : ""}>${esc(g.title)}</option>`).join("")}</select></div>
       <div><label class="f">Сфера</label><select id="ta"><option ${t.area !== "работа" ? "selected" : ""}>личное</option><option value="работа" ${t.area === "работа" ? "selected" : ""}>Тропос / работа</option></select></div></div>
     <label class="f">Заметка или ссылка</label><textarea id="tn" placeholder="Подробности, ссылка на сайт…">${esc(t.note)}</textarea>${DICT}
     <div class="row" style="margin-top:12px"><button class="btn" data-close>Отмена</button><button class="btn pri grow" id="ts">${isNew ? "Добавить" : "Сохранить"}</button></div>
@@ -115,42 +115,51 @@ export function moveSheet(t, onChange, title = "Перенести задачу"
   };
 }
 
-/* ====== экран «Задачи»: матрица ====== */
-let show = "matrix";
-export function render(main) {
-  const td = today();
-  const open = rows("pb_tasks").filter((t) => !t.done_at);
+/* ====== матрица Эйзенхауэра (общая для векторов) ====== */
+export function matrixHtml(open, td = today()) {
   const Q = [[], [], [], [], []];
   open.forEach((t) => Q[quad(t, td)].push(t));
   Q.forEach((l) => l.sort(byDeadline));
-  const n1 = Q[1].length, first = Q[1][0];
-  const voice = n1 ? `${n1 === 1 ? "Срочное и важное одно" : `Срочного и важного ${n1}`}. Начни с «${esc(first.title)}»${first.day ? ` — срок ${dRel(first.day, td)}` : ""}.`
-    : Q[2].length ? `Срочного нет — самое время для важного: «${esc(Q[2][0].title)}».` : open.length ? "Важного нет. Может, что-то из этого можно отпустить?" : "Задач нет. Скажи Кайросу, что нужно сделать.";
-  const doneRecent = rows("pb_tasks").filter((t) => t.done_at).sort((a, b) => String(b.done_at).localeCompare(String(a.done_at))).slice(0, 30);
-  main.innerHTML = `<div class="cap" style="margin-top:6px">Задачи · ${show === "matrix" ? "матрица" : show === "list" ? "список" : "сделано"}</div><h1>Что важно, что срочно</h1><p class="voice">${voice}</p>
-    <div class="seg" id="sh" style="margin-bottom:10px">${[["matrix", "Матрица"], ["list", "По сроку"], ["done", "Сделано"]].map(([k, l]) => `<button data-s="${k}" class="${show === k ? "on" : ""}">${l}</button>`).join("")}</div>
-    ${show === "matrix" ? `<div class="mx">${[1, 2, 3, 4].map((k) => `<div class="q ${QUAD[k].cls}" data-q="${k}"><div class="qh"><span>${QUAD[k].t}</span><b>${Q[k].length}</b></div><div class="qs">
-      ${Q[k].map((t) => `<div class="qi" data-id="${t.id}"><button class="ck" aria-label="Готово"></button><div><div class="tt">${esc(t.title)}</div><div class="s${t.day && t.day < td ? " late" : ""}">${esc(deadline(t, td))}${t.goal_id ? " · цель: " + esc(goalName(t.goal_id).toLowerCase()) : ""}</div></div></div>`).join("") || `<div class="s dim" style="font-size:11px;padding:6px 0">${QUAD[k].s}</div>`}</div><div class="more">листайте →</div></div>`).join("")}</div>
-      <p class="hint center">Внутри квадранта — по сроку: что наступит раньше, то выше. Много задач — листайте квадрант пальцем вправо. Удерживайте задачу, чтобы перетащить в другой квадрант.</p>`
-    : show === "list" ? `<div class="card flat">${[...open].sort(byDeadline).map((t) => taskRow(t, td)).join("") || `<div class="empty">Открытых задач нет</div>`}</div>`
-    : `<div class="card flat">${doneRecent.map((t) => taskRow(t, td)).join("") || `<div class="empty">Пока ничего</div>`}</div>`}
-    <button class="fab" id="add" aria-label="Новая задача">＋</button>`;
-  const re = () => render(main);
-  $$("#sh button", main).forEach((b) => (b.onclick = () => { show = b.dataset.s; re(); }));
-  $("#add", main).onclick = () => taskSheet({}, re);
-  bindTasks(main, re);
-  // подпись «листайте →», пока справа есть ещё задачи
+  return `<div class="mx">${[1, 2, 3, 4].map((k) => `<div class="q ${QUAD[k].cls}" data-q="${k}"><div class="qh"><span>${QUAD[k].t}</span><b>${Q[k].length}</b></div><div class="qs">
+      ${Q[k].map((t) => `<div class="qi" data-id="${t.id}"><button class="ck" aria-label="Готово"></button><div><div class="tt">${esc(t.title)}</div><div class="s${t.day && t.day < td ? " late" : ""}">${esc(deadline(t, td))}</div></div></div>`).join("") || `<div class="s dim" style="font-size:11px;padding:6px 0">${QUAD[k].s}</div>`}</div><div class="more">листайте →</div></div>`).join("")}</div>
+      <p class="hint center">Внутри квадранта — по сроку. Удерживайте задачу, чтобы перетащить в другой квадрант.</p>`;
+}
+export function bindMatrix(main, re) {
+  main._re = re;
   $$(".qs", main).forEach((qs) => { const upd = () => qs.parentElement.classList.toggle("has-more", qs.scrollWidth - qs.clientWidth - qs.scrollLeft > 8); upd(); qs.addEventListener("scroll", upd, { passive: true }); });
   $$(".qi", main).forEach((el) => {
     const t = () => rows("pb_tasks").find((x) => x.id === el.dataset.id);
     $(".ck", el).onclick = (e) => { e.stopPropagation(); el.style.opacity = ".4"; toggleDone(t()); setTimeout(re, 250); };
     el.onclick = () => taskSheet(t(), re);
-    dragTask(el, main, (q) => { patch("pb_tasks", el.dataset.id, quadFlags(q)); toast(`→ ${QUAD[q].t}`); re(); });
+    dragTask(el, main, (q) => { patch("pb_tasks", el.dataset.id, quadFlags(q)); toast(`→ ${QUAD[q].t}`); re(); }, re);
   });
 }
 
+/* ====== экран «Задачи»: общий список, «Входящие» (без вектора), выполненные ====== */
+let show = "all";
+export function render(main, arg) {
+  if (arg) { show = arg; history.replaceState(null, "", "#/tasks"); }
+  const td = today(), all = rows("pb_tasks");
+  const open = all.filter((t) => !t.done_at).sort(byDeadline);
+  const inbox = open.filter((t) => !t.goal_id), phrases = rows("pb_inbox").length;
+  const doneAll = all.filter((t) => t.done_at).sort((a, b) => String(b.done_at).localeCompare(String(a.done_at)));
+  const weekAgo = addDays(td, -6), doneWeek = doneAll.filter((t) => String(t.done_at).slice(0, 10) >= weekAgo).length;
+  const late = open.filter((t) => t.day && t.day < td).length;
+  const list = show === "all" ? open : show === "inbox" ? inbox : doneAll.slice(0, 60);
+  main.innerHTML = `<div class="top" style="margin-top:6px"><div class="cap" style="margin:0">Задачи</div><a class="small muted" href="#/settings">⚙ Настройки</a></div><h1>Все задачи</h1>
+    <div class="row small muted" style="justify-content:space-between;margin:2px 0 10px"><span>открыто: <b>${open.length}</b></span><span>сделано за неделю: <b>${doneWeek}</b></span><span${late ? ' style="color:var(--bad)"' : ""}>просрочено: <b>${late}</b></span></div>
+    <div class="seg" id="sh" style="margin-bottom:10px">${[["all", `Все · ${open.length}`], ["inbox", `Входящие · ${inbox.length}`], ["done", "Сделано"]].map(([k, l]) => `<button data-s="${k}" class="${show === k ? "on" : ""}">${l}</button>`).join("")}</div>
+    ${show === "inbox" ? `<p class="hint">Задачи без вектора. Откройте задачу и выберите вектор — она появится в его матрице.</p>${phrases ? `<a class="btn wide" href="#/inbox" style="margin-bottom:10px">Неразобранные фразы · ${phrases}</a>` : ""}` : ""}
+    <div class="card flat">${list.map((t) => taskRow(t, td)).join("") || `<div class="empty">${show === "done" ? "Пока ничего" : "Задач нет"}</div>`}</div>
+    <button class="fab" id="add" aria-label="Новая задача">＋</button>`;
+  const re = () => render(main);
+  $$("#sh button", main).forEach((b) => (b.onclick = () => { show = b.dataset.s; re(); }));
+  $("#add", main).onclick = () => taskSheet({}, re);
+  bindTasks(main, re);
+}
+
 /** Перетаскивание между квадрантами: мышью и пальцем (удержать ~0,3 с). */
-function dragTask(el, main, onDrop) {
+function dragTask(el, main, onDrop, re) {
   let timer, ghost, sx, sy, active = false, over = null;
   const qAt = (x, y) => document.elementFromPoint(x, y)?.closest(".q");
   const start = (x, y) => {
@@ -175,6 +184,6 @@ function dragTask(el, main, onDrop) {
   if (!main.dataset.dnd) {
     main.dataset.dnd = 1;
     main.addEventListener("dragover", (e) => { if (e.target.closest(".q")) e.preventDefault(); });
-    main.addEventListener("drop", (e) => { const q = e.target.closest(".q"); const id = e.dataTransfer.getData("text/plain"); if (q && id) { e.preventDefault(); patch("pb_tasks", id, quadFlags(+q.dataset.q)); render(main); } });
+    main.addEventListener("drop", (e) => { const q = e.target.closest(".q"); const id = e.dataTransfer.getData("text/plain"); if (q && id) { e.preventDefault(); patch("pb_tasks", id, quadFlags(+q.dataset.q)); (main._re || (() => render(main)))(); } });
   }
 }

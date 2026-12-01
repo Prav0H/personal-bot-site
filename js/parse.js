@@ -92,7 +92,7 @@ function learnedType(low, hints) { if (!hints?.types) return null; for (const w 
 function learnedCategory(low, hints) { if (!hints?.cats) return null; for (const w of words(low)) if (hints.cats[w]) return hints.cats[w]; return null; }
 
 /** «… в проект обучение кайроса …», «по цели переезд …» → цель (проект) по словам названия. */
-const GOAL_W = /(^|\s)(в|во|для|по|к)?\s*(проект[уеаы]?|цел[иьяю])(\s|$)/i;
+const GOAL_W = /(^|\s)(в|во|для|по|к)?\s*(проект[уеаы]?|цел[иьяю]|вектор[уеаы]?)(\s|$)/i;
 export function findGoal(text, goals) {
   if (!goals || !goals.length || !GOAL_W.test(text)) return null;
   const low = text.toLowerCase().replace(/ё/g, "е");

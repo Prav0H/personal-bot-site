@@ -10,6 +10,7 @@ import { cats, remindAt, QUAD, quad } from "./model.js";
 /** Создать запись по разбору. Возвращает подпись для подтверждения. */
 export function commit(p, type = p.type) {
   const td = today();
+  type = "task"; // упрощено 01.12: всё, что сказано, — задача (траты, идеи, привычки, события из интерфейса убраны)
   if (type === "expense") {
     if (!(p.amount > 0)) throw new Error("Не нашёл сумму — скажите, например, «такси 800»");
     const cat = p.goal_id ? "Целевые" : p.category || "Прочее";
@@ -55,7 +56,7 @@ export function openVoice(onDone) {
     <div class="pv" id="pv"></div>
     <div class="chips" id="vtype" style="justify-content:center"></div>
     <div class="row" style="margin-top:12px"><button class="btn" data-close>Отмена</button><button class="btn grow" id="vmic">■ Готово</button><button class="btn pri grow" id="vs">Сохранить</button></div>
-    <p class="hint center" id="vhint">Не уверен — положу во «Входящие», там выберете тип одним касанием.</p>`, { onClose: () => { stop(); onDone && onDone(); } });
+    <p class="hint center" id="vhint">Без вектора задача попадёт во «Входящие». Скажите «в проект Дентдилер …» — попадёт в вектор.</p>`, { onClose: () => { stop(); onDone && onDone(); } });
   const el = s.el, ta = $("#vt", el);
   const ui = (on) => { listening = on; el.classList.toggle("listening", on); $("#vlab", el).textContent = on ? "Слушаю" : ta.value.trim() ? "Записано" : "Нажмите «Говорить»"; $("#vmic", el).textContent = on ? "■ Готово" : "🎙 Говорить"; $("#wave", el).style.visibility = on ? "visible" : "hidden"; };
   const keyboard = (msg) => { ui(false); $("#vlab", el).textContent = "Продиктуйте клавиатурой"; $("#vhint", el).textContent = (msg ? msg + " " : "") + "Нажмите на поле выше, затем 🎤 на клавиатуре iPhone."; };
@@ -104,16 +105,16 @@ export function openVoice(onDone) {
   const draw = () => {
     const v = ta.value.trim();
     if (!v) { $("#pv", el).innerHTML = ""; $("#vtype", el).innerHTML = ""; return; }
-    const p = parse(v, cats(), hints(), goalsList()), type = chosen || p.type;
+    const p = parse(v, cats(), hints(), goalsList()), type = "task";
     const bits = [`<span class="tag ${type === "expense" ? "terra" : "gold"}">${TYPE_LABEL[type]}</span>`];
     if (type === "expense" && p.amount) bits.push(`<span class="chip">${rub(p.amount)}</span>`, `<span class="chip">${esc(p.category)}</span>`);
     if (p.day && type !== "idea" && type !== "habit") bits.push(`<span class="chip">${dRel(p.day, today())}</span>`);
     if (p.time) bits.push(`<span class="chip">${p.time}</span>`);
     if (p.goal) bits.push(`<span class="chip">проект: ${esc(p.goal)}</span>`);
     if (type === "task" && (p.important || p.urgent)) bits.push(`<span class="chip">${p.urgent ? "срочно" : ""}${p.urgent && p.important ? " · " : ""}${p.important ? "важно" : ""}</span>`);
-    if (!p.confident && !chosen) bits.push(`<span class="chip" style="border-style:dashed">не уверен</span>`);
+    
     $("#pv", el).innerHTML = bits.join("");
-    $("#vtype", el).innerHTML = Object.entries(TYPE_LABEL).map(([k, l]) => `<button class="chip${k === type ? " on" : ""}" data-t="${k}">${k === type ? l : "Это " + l.toLowerCase()}</button>`).join("");
+    $("#vtype", el).innerHTML = Object.entries({ task: TYPE_LABEL.task }).map(([k, l]) => `<button class="chip${k === type ? " on" : ""}" data-t="${k}">${k === type ? l : "Это " + l.toLowerCase()}</button>`).join("");
     $$("#vtype .chip", el).forEach((b) => (b.onclick = () => { chosen = b.dataset.t; draw(); }));
   };
   ta.oninput = draw;
@@ -124,8 +125,7 @@ export function openVoice(onDone) {
     const v = ta.value.trim(); if (!v) return toast("Скажите или напишите что-нибудь", true);
     const p = parse(v, cats(), hints(), goalsList());
     try {
-      if (!chosen && !p.confident) { toInbox(p); toast("Положил во «Входящие» — разберёте одним касанием"); }
-      else { if (chosen && chosen !== p.type) learnType(p.title, chosen); toast(commit(p, chosen || p.type)); }
+      toast(commit(p, "task"));
       s.close();
     } catch (e) { toast(e.message, true); }
   };

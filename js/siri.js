@@ -12,7 +12,7 @@ let token = null; // ключ виден только сейчас, на это�
 
 export function render(main) {
   const has = !!settings().siri_hash;
-  main.innerHTML = `<a class="back" href="#/more">‹ Ещё</a><h1>Siri</h1>
+  main.innerHTML = `<a class="back" href="#/settings">‹ Настройки</a><h1>Siri</h1>
     <div class="card hl"><b>Ссылка для команды «Кайрос»</b>
       ${token ? `<code style="display:block;margin-top:8px;padding:8px;font-size:11px">${esc(link(token))}</code>
         <button class="btn pri wide" id="cpl" style="margin-top:8px">Скопировать ссылку</button>

@@ -3,30 +3,22 @@ import { session, allowed, logout, MOCK } from "./db.js";
 import { $, $$, esc, toast, icon } from "./ui.js";
 import { loginScreen } from "./login.js";
 import * as store from "./store.js";
-import * as today from "./today.js";
+// Упрощено 01.12: только «Задачи» и «Векторы». Прежние экраны (Сегодня, Финансы, Привычки, Календарь, Идеи…) убраны
+// из интерфейса, их файлы и данные в базе сохранены — вернуть можно, добавив сюда обратно.
 import * as tasks from "./tasks.js";
-import * as goals from "./goals.js";
-import * as money from "./money.js";
+import * as vectors from "./vectors.js";
 import * as inbox from "./inbox.js";
-import * as calendar from "./calendar.js";
-import * as habits from "./habits.js";
-import * as ideas from "./ideas.js";
-import * as review from "./review.js";
-import * as evening from "./evening.js";
-import * as more from "./more.js";
 import * as settings from "./settings.js";
-import * as ask from "./ask.js";
-import * as search from "./search.js";
 import * as siri from "./siri.js";
-import * as journal from "./journal.js";
 import { openVoice } from "./voice.js";
 
 export const S = { uid: null, get set() { return store.settings(); } };
-export const VERSION = "2.0";
+export const VERSION = "3.0";
 
-const PAGES = { today, tasks, goals, goal: goals, money, inbox, calendar, habits, ideas, review, evening, more, settings, ask, search, siri, journal };
-const TAB = { goal: "goals" };
-const TABS = [["today", "Сегодня"], ["tasks", "Задачи"], ["mic", ""], ["goals", "Цели"], ["money", "Финансы"]];
+const PAGES = { tasks, vectors, vector: vectors, inbox, settings, siri };
+const ALIAS = { goals: "vectors", goal: "vector" }; // старые ссылки «Цели» ведут в «Векторы»
+const TAB = { vector: "vectors", inbox: "tasks", settings: "tasks", siri: "tasks" };
+const TABS = [["tasks", "Задачи"], ["mic", ""], ["vectors", "Векторы"]];
 const app = $("#app");
 
 function shell() {
@@ -38,9 +30,9 @@ function shell() {
 let current = "";
 function route(keepScroll) {
   if (!S.uid) return;
-  if (location.hash.startsWith("#/add?")) { import("./quick.js").then(({ handleQuick }) => { const to = handleQuick(); location.hash = "#/" + (to || "today"); }); return; }
-  const [name = "today", arg] = location.hash.replace(/^#\/?/, "").split("/");
-  const page = PAGES[name] ? name : "today";
+  if (location.hash.startsWith("#/add?")) { import("./quick.js").then(({ handleQuick }) => { const to = handleQuick(); location.hash = "#/" + (to === "inbox" ? "tasks/inbox" : "tasks"); }); return; }
+  const [name0 = "tasks", arg] = location.hash.replace(/^#\/?/, "").split("/");
+  const name = ALIAS[name0] || name0, page = PAGES[name] ? name : "tasks";
   $$(".tabs a").forEach((a) => a.classList.toggle("on", a.dataset.tab === (TAB[page] || page)));
   const main = $("#main"), key = page + "/" + (arg || "");
   const y = keepScroll === true && key === current ? main.scrollTop : 0;
@@ -73,9 +65,13 @@ async function boot() {
   if (!cached) app.innerHTML = `<div class="boot">Собираю ваши записи…</div>`;
   await store.init(S.uid);
   shell();
-  if (!location.hash || location.hash === "#/") location.hash = "#/" + (new Date().getHours() >= 20 ? "evening" : "today");
+  if (!location.hash || location.hash === "#/") location.hash = "#/tasks";
   route();
-  store.onChange((kind) => { syncBadge(); if (kind === "remote" && !document.querySelector(".sheet-wrap") && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) route(true); });
+  // векторы Дентдилер и Потолочники + задачи из центра — один раз, после свежих данных из базы
+  let seeded = false;
+  const trySeed = () => { if (seeded || (!MOCK && !store.syncedAt())) return; seeded = true; if (vectors.seed()) route(true); };
+  trySeed();
+  store.onChange((kind) => { syncBadge(); if (kind === "remote") trySeed(); if (kind === "remote" && !document.querySelector(".sheet-wrap") && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) route(true); });
   syncBadge(); addEventListener("online", syncBadge); addEventListener("offline", syncBadge);
 }
 

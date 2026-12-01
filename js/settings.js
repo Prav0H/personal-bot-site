@@ -25,7 +25,7 @@ async function subscribe() {
 export function render(main) {
   const st = settings();
   let list = [...cats()];
-  main.innerHTML = `<a class="back" href="#/more">‹ Ещё</a><h1>Настройки</h1>
+  main.innerHTML = `<a class="back" href="#/tasks">‹ Задачи</a><h1>Настройки</h1>
     ${ios() && !standalone() ? `<div class="card hl"><b>📲 Установите Кайрос на iPhone</b><p class="small muted" style="margin-top:6px">Safari → «Поделиться» → «На экран «Домой»» → «Добавить». Откройте с экрана «Домой» — так работают уведомления и быстрый запуск.</p></div>` : ""}
     <div class="cap">Уведомления</div>
     <div class="card"><div class="row" style="justify-content:space-between"><div><b>На этом устройстве</b><div class="small muted" id="pst">проверяю…</div></div><button class="btn sm pri" id="sub">Включить</button></div>
@@ -34,13 +34,12 @@ export function render(main) {
       <label class="row" style="margin-top:8px;gap:8px"><input type="checkbox" id="won" ${st.weekly_on !== false ? "checked" : ""}> <span>По воскресеньям — итоги недели</span></label>
       <label class="f">Часовой пояс</label><select id="tz">${["Europe/Kaliningrad", "Europe/Moscow", "Europe/Samara", "Asia/Yekaterinburg", "Asia/Novosibirsk", "Asia/Dubai", "Europe/Istanbul", "Asia/Yerevan", "Asia/Tbilisi", "Europe/Berlin", "Europe/Lisbon"].map((z) => `<option ${z === (st.tz || "Europe/Moscow") ? "selected" : ""}>${z}</option>`).join("")}</select>
       <p class="hint">Напоминания задач и событий приходят в выбранное время (с точностью до 5 минут).</p></div>
-    <div class="cap">Деньги</div>
-    <div class="card"><div class="row2" style="margin-top:0"><div><label class="f" style="margin-top:0">На счёте сейчас, ₽</label><input id="bal" inputmode="decimal" value="${balanceNow() != null ? Math.round(balanceNow()) : ""}" placeholder="не задан"></div><div><label class="f" style="margin-top:0">Бюджет месяца, ₽</label><input id="bud" inputmode="decimal" value="${st.budget ? +st.budget : ""}" placeholder="не задан"></div></div>
-      <label class="f">Категории трат</label><div class="chips" id="cats"></div><form class="row" id="catf" style="margin-top:8px"><input placeholder="Новая категория"><button class="btn sm">Добавить</button></form></div>
+    <div style="display:none"><div class="card"><div class="row2" style="margin-top:0"><div><label class="f" style="margin-top:0">На счёте сейчас, ₽</label><input id="bal" inputmode="decimal" value="${balanceNow() != null ? Math.round(balanceNow()) : ""}" placeholder="не задан"></div><div><label class="f" style="margin-top:0">Бюджет месяца, ₽</label><input id="bud" inputmode="decimal" value="${st.budget ? +st.budget : ""}" placeholder="не задан"></div></div>
+      <label class="f">Категории трат</label><div class="chips" id="cats"></div><form class="row" id="catf" style="margin-top:8px"><input placeholder="Новая категория"><button class="btn sm">Добавить</button></form></div></div>
     <button class="btn pri wide" id="save">Сохранить</button>
     <div class="cap">Claude</div><div class="card" id="cl"><span class="muted small">Проверяю…</span></div>
     <div class="cap">Данные</div>
-    <div class="card flat"><a class="li" href="#" id="sy" style="color:inherit"><span class="ic">↻</span><div class="tx">Синхронизировать сейчас<div class="s">${pending() ? "ждут отправки: " + pending() : "всё отправлено"}</div></div></a>
+    <div class="card flat"><a class="li" href="#/siri" style="color:inherit"><span class="ic">🎙</span><div class="tx">Siri и быстрый ввод<div class="s">Добавлять задачи голосом через Siri</div></div></a><a class="li" href="#" id="sy" style="color:inherit"><span class="ic">↻</span><div class="tx">Синхронизировать сейчас<div class="s">${pending() ? "ждут отправки: " + pending() : "всё отправлено"}</div></div></a>
       <a class="li" href="#" id="exp" style="color:inherit"><span class="ic">⬇️</span><div class="tx">Выгрузить все данные<div class="s">Файл JSON — на память или для переноса</div></div></a>
       <a class="li" href="#" id="out" style="color:var(--bad)"><span class="ic">🚪</span><div class="tx">Выйти</div></a></div>
     <p class="hint center">Записи хранятся на устройстве и в закрытом разделе базы Tropos — видны только вам. Работает и без интернета.</p>`;
