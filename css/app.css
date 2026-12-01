@@ -282,3 +282,7 @@ details summary{cursor:pointer;list-style:none} details summary::-webkit-details
 .remi .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .x2{border:0;background:transparent;color:var(--muted);font-size:14px;width:30px;height:30px;cursor:pointer;flex:none}
 .link{border:0;background:transparent;color:var(--gold);padding:4px 0;text-align:left;cursor:pointer}
+
+/* 02.12: вектор · срок · время в одну строку */
+.row3{display:grid;grid-template-columns:1.25fr 1.2fr .8fr;gap:6px;margin-top:2px}
+.row3>div{min-width:0}.row3 select,.row3 input{width:100%;min-width:0;box-sizing:border-box;padding-left:8px;padding-right:4px;font-size:13px}

@@ -25,9 +25,9 @@ export function commit(p, type = p.type) {
   }
   const remind = p.remind || p.time ? remindAt(p.day || td, p.time, p.time ? "0" : "m10") : null;
   const sw = splitWho(p.title);
-  const t = add("pb_tasks", { title: sw.title, assignee: sw.who || "me", note: "", day: p.deadline ? p.day : p.day || td, time: p.time || "", important: !!p.important, urgent: !!p.urgent, area: p.kind === "рабочее" ? "работа" : "личное", remind_at: remind, in_plan: false, moves: 0, goal_id: p.goal_id || null });
-  if (sw.who === "claude") return "Отправлено Claude Code 🤖 — результат придёт уведомлением";
-  if (sw.who === "gpt") return "Задача для GPT сохранена";
+  const t = add("pb_tasks", { title: sw.title, assignee: sw.who || "me", ai_run: !!(sw.who && sw.run), note: "", day: p.deadline ? p.day : p.day || td, time: p.time || "", important: !!p.important, urgent: !!p.urgent, area: p.kind === "рабочее" ? "работа" : "личное", remind_at: remind, in_plan: false, moves: 0, goal_id: p.goal_id || null });
+  if (sw.who && sw.run) return sw.who === "gpt" ? "Задача для GPT запущена — он возьмёт её, когда вы его откроете" : "Запущено — Claude Code начинает 🤖, результат придёт уведомлением";
+  if (sw.who) return `Задача для ${sw.who === "gpt" ? "GPT" : "Claude"} сохранена — запустите кнопкой «▶ Запустить»`;
   return `Задача: ${QUAD[quad(t, td)].t.toLowerCase()}${t.day ? " · " + dRel(t.day, td) : ""}${t.time ? " " + t.time : ""}${p.goal ? " · проект «" + p.goal + "»" : ""}${remind ? " · напомню" : ""}`;
 }
 /** Цели (проекты) для «в проект …». */

@@ -35,9 +35,9 @@ export function taskRow(t, td = today()) {
   const q = quad(t, td), late = t.day && t.day < td && !t.done_at;
   const meta = [
     `<span class="tag ${q === 1 ? "gold" : q === 3 ? "terra" : ""}">${QUAD[q].t.toLowerCase()}</span>`,
-    t.day !== td || t.time ? `<span${late ? ' style="color:var(--bad)"' : ""}>${esc(deadline(t, td))}</span>` : "",
+    `<span${late ? ' style="color:var(--bad)"' : ""}>${esc(t.day === td && !t.time ? "сегодня" : deadline(t, td))}</span>`,
     t.goal_id ? `<span>→ ${esc(goalName(t.goal_id))}</span>` : `<span>входящие</span>`,
-    t.assignee === "claude" ? `<span class="tag gold">Claude${aiStatus(t) ? " · " + esc(aiStatus(t).text) : ""}</span>` : t.assignee === "gpt" ? `<span class="tag gold">GPT</span>` : "",
+    t.assignee === "claude" || t.assignee === "gpt" ? `<span class="tag gold">${t.assignee === "gpt" ? "GPT" : "Claude"}${aiStatus(t) ? " · " + esc(aiStatus(t).text) : t.ai_run ? " · запущено" : " · не запущено"}</span>` : "",
     t.repeat ? "<span>🔁</span>" : "", t.remind_at && !t.reminded ? "<span>🔔</span>" : "", t.moves ? `<span>↪×${t.moves}</span>` : "",
   ].filter(Boolean).join("");
   return `<div class="task${t.done_at ? " done" : ""}" data-id="${t.id}"><button class="ck${t.done_at ? " on" : ""}" aria-label="Готово"></button>
@@ -55,27 +55,26 @@ export function bindTasks(root, onChange) {
 export function taskSheet(t0, onChange) {
   const isNew = !t0.id, t = { title: "", note: "", day: today(), time: "", area: "личное", important: false, urgent: false, repeat: "", goal_id: null, assignee: "me", ...t0 };
   let who = t.assignee || "me";
+  const HINT = { me: "", claude: "Claude Code начнёт работу по кнопке «▶ Запустить» (или если сказать голосом «Claude, сделай …»).", gpt: "GPT возьмёт задачу по кнопке «▶ Запустить», когда вы откроете его в ChatGPT." };
   let q = isNew && t0.important === undefined ? 2 : quad(t);
   const goals = rows("pb_goals").filter((g) => g.status !== "done");
   const s = sheet(`<h2>${isNew ? "Новая задача" : "Задача"}</h2>
     <textarea id="tt" rows="2" style="min-height:54px" placeholder="Что сделать?">${esc(t.title)}</textarea>
     <label class="f">Кто делает</label><div class="seg" id="tw">${WHO.map(([k, l]) => `<button data-w="${k}" class="${who === k ? "on" : ""}">${l}</button>`).join("")}</div>
-    <p class="hint" id="twh" style="margin:4px 0 0">${who === "claude" ? "Claude Code начнёт сразу после сохранения, результат придёт уведомлением." : who === "gpt" ? "GPT увидит задачу, когда вы откроете его в ChatGPT." : ""}</p>
-    ${t.assignee === "claude" && aiStatus(t) ? `<p class="small" style="margin:6px 0 0">🤖 ${esc(aiStatus(t).text)}${aiStatus(t).url ? ` · <a href="${esc(aiStatus(t).url)}" target="_blank" rel="noopener">отчёт</a>` : ""}</p>` : ""}
+    <p class="hint" id="twh" style="margin:4px 0 0">${HINT[who]}</p>
+    ${!isNew && (t.assignee === "claude" || t.assignee === "gpt") ? `<div class="row" style="margin-top:8px;align-items:center">${t.ai_run ? `<span class="small grow">🤖 ${esc(aiStatus(t)?.text || (t.assignee === "gpt" ? "ждёт GPT" : "запущено"))}${aiStatus(t)?.url ? ` · <a href="${esc(aiStatus(t).url)}" target="_blank" rel="noopener">отчёт</a>` : ""}</span>` : `<button class="btn pri sm" id="trun">▶ Запустить ${t.assignee === "gpt" ? "GPT" : "Claude"}</button>`}</div>` : ""}
     <label class="f">Квадрант</label><div class="chips" id="tq">${[1, 2, 3, 4].map((k) => `<button class="chip${q === k ? " on" : ""}" data-q="${k}">${QUAD[k].t}</button>`).join("")}</div>
-    <div class="row2"><div><label class="f">Срок</label><input type="date" id="td" value="${t.day || ""}"></div><div><label class="f">Время</label><input type="time" id="tm" value="${t.time || ""}"></div></div>
+    <div class="row3"><div><label class="f">Вектор</label><select id="tg"><option value="">Входящие</option>${goals.map((g) => `<option value="${g.id}" ${t.goal_id === g.id ? "selected" : ""}>${esc(g.title)}</option>`).join("")}</select></div>
+      <div><label class="f">Срок</label><input type="date" id="td" value="${t.day || ""}"></div><div><label class="f">Время</label><input type="time" id="tm" value="${t.time || ""}"></div></div>
     <div class="row" style="margin-top:6px"><button class="btn sm" id="nod">Без срока</button><button class="btn sm" data-d="0">Сегодня</button><button class="btn sm" data-d="1">Завтра</button></div>
+    <label class="f">Описание</label><textarea id="tn" placeholder="Подробности, ссылка на сайт…">${esc(t.note)}</textarea>${DICT}
     <div class="row2"><div><label class="f">🔔 Напомнить</label><select id="tr">${REMIND.map(([v, l]) => `<option value="${v}" ${v === guessRemind(t) ? "selected" : ""}>${l}</option>`).join("")}</select></div>
       <div><label class="f">🔁 Повтор</label><select id="trp">${REPEAT.map(([v, l]) => `<option value="${v}" ${(t.repeat || "") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
-    <div class="row2"><div><label class="f">Вектор</label><select id="tg"><option value="">— во «Входящие» —</option>${goals.map((g) => `<option value="${g.id}" ${t.goal_id === g.id ? "selected" : ""}>${esc(g.title)}</option>`).join("")}</select></div>
-      <div><label class="f">Сфера</label><select id="ta"><option ${t.area !== "работа" ? "selected" : ""}>личное</option><option value="работа" ${t.area === "работа" ? "selected" : ""}>Тропос / работа</option></select></div></div>
-    <label class="f">Заметка или ссылка</label><textarea id="tn" placeholder="Подробности, ссылка на сайт…">${esc(t.note)}</textarea>${DICT}
     <div class="row" style="margin-top:12px"><button class="btn" data-close>Отмена</button><button class="btn pri grow" id="ts">${isNew ? "Добавить" : "Сохранить"}</button></div>
     ${isNew ? "" : `<div class="row2"><button class="btn" id="tmv">↪ Перенести</button><button class="btn danger" id="tx">Удалить</button></div>
       ${t.moves ? `<p class="hint">Переносилась ${t.moves} раз. <a href="#" id="hist">История</a></p>` : ""}`}`);
   const el = s.el;
   if (isNew) setTimeout(() => $("#tt", el).focus(), 50);
-  const HINT = { me: "", claude: "Claude Code начнёт сразу после сохранения, результат придёт уведомлением.", gpt: "GPT увидит задачу, когда вы откроете его в ChatGPT." };
   $$("#tw button", el).forEach((b) => (b.onclick = () => { who = b.dataset.w; $$("#tw button", el).forEach((x) => x.classList.toggle("on", x === b)); $("#twh", el).textContent = HINT[who]; }));
   let qTouched = false;
   $$("#tq .chip", el).forEach((b) => (b.onclick = () => { q = +b.dataset.q; qTouched = true; $$("#tq .chip", el).forEach((x) => x.classList.toggle("on", x === b)); }));
@@ -86,11 +85,13 @@ export function taskSheet(t0, onChange) {
     const sw = splitWho(title); if (sw.who) { title = sw.title; who = sw.who; }
     const day = $("#td", el).value || null, time = day ? $("#tm", el).value : "";
     const ro = $("#tr", el).value, ra = remindAt(day, time, ro);
-    const row = { title, note: $("#tn", el).value.trim(), day, time, ...(qTouched ? quadFlags(q) : { important: q <= 2, urgent: q === 1 || q === 3 ? !!t.urgent || q === 1 && !t.day : false }), repeat: $("#trp", el).value, goal_id: $("#tg", el).value || null, area: who === "me" ? $("#ta", el).value : "работа", assignee: who };
+    const row = { title, note: $("#tn", el).value.trim(), day, time, ...(qTouched ? quadFlags(q) : { important: q <= 2, urgent: q === 1 || q === 3 ? !!t.urgent || q === 1 && !t.day : false }), repeat: $("#trp", el).value, goal_id: $("#tg", el).value || null, assignee: who };
     if (ra !== (t.remind_at || null)) { row.remind_at = ra; row.reminded = false; }
     if (isNew) add("pb_tasks", { ...t0, ...row, in_plan: false, moves: 0 }); else patch("pb_tasks", t.id, row);
-    s.close(); toast(who === "claude" && (isNew || t.assignee !== "claude") ? "Отправлено Claude Code 🤖" : isNew ? "Задача добавлена" : "Сохранено"); onChange && onChange();
+    s.close(); toast(isNew ? (who === "me" ? "Задача добавлена" : "Задача добавлена — запустите кнопкой «▶ Запустить»") : "Сохранено"); onChange && onChange();
   };
+  const run = $("#trun", el);
+  if (run) run.onclick = () => { patch("pb_tasks", t.id, { ai_run: true, assignee: who === "me" ? t.assignee : who }); s.close(); toast(t.assignee === "gpt" ? "GPT возьмёт задачу, когда вы откроете его" : "Запущено — Claude Code начинает 🤖"); onChange && onChange(); };
   if (!isNew) {
     $("#tmv", el).onclick = () => { s.close(); setTimeout(() => moveSheet(t, onChange), 220); };
     $("#tx", el).onclick = async () => { if (!(await confirmBox("Удалить задачу?", "Удалить"))) return; remove("pb_tasks", t.id); s.close(); onChange && onChange(); };
@@ -214,12 +215,13 @@ function renderAI(main) {
   $("#back", main).onclick = () => { aiMode = false; re(); };
   $("#add", main).onclick = () => taskSheet({ assignee: "claude" }, re);
   bindTasks(main, re);
+  $$("[data-run]", main).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const id = b.closest(".task").dataset.id, t = rows("pb_tasks").find((x) => x.id === id); patch("pb_tasks", id, { ai_run: true }); toast(t?.assignee === "gpt" ? "GPT возьмёт задачу, когда вы откроете его" : "Запущено — Claude Code начинает 🤖"); re(); }));
 }
 function aiRow(t, td) {
   const st = aiStatus(t);
   const tone = !st ? "" : /готово/.test(st.text) ? "color:var(--ok,#7bc47f)" : /ошибка|не отправлено/.test(st.text) ? "color:var(--bad)" : "color:var(--gold2)";
-  const meta = [t.assignee === "claude" ? `<span style="${tone}">${esc(st ? st.text : "ждёт отправки")}</span>` : "", t.done_at ? "<span>закрыта</span>" : "",
-    st && st.url ? `<a href="${esc(st.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">отчёт ↗</a>` : "", t.day ? `<span>${esc(deadline(t, td))}</span>` : ""].filter(Boolean).join("");
+  const meta = [t.ai_run ? `<span style="${tone}">${esc(st ? st.text : t.assignee === "gpt" ? "ждёт GPT" : "запущено")}</span>` : t.done_at ? "" : `<button class="chip" data-run style="padding:2px 9px;font-size:11px">▶ Запустить</button>`, t.done_at ? "<span>закрыта</span>" : "",
+    st && st.url ? `<a href="${esc(st.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">отчёт ↗</a>` : "", `<span>${esc(t.day === td && !t.time ? "сегодня" : deadline(t, td))}</span>`].filter(Boolean).join("");
   return `<div class="task${t.done_at ? " done" : ""}" data-id="${t.id}"><button class="ck${t.done_at ? " on" : ""}" aria-label="Готово"></button>
     <div class="t"><div class="tt">${esc(t.title)}</div><div class="meta">${meta}</div></div></div>`;
 }

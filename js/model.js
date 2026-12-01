@@ -53,7 +53,7 @@ export function splitWho(title) {
   const m = String(title || "").match(AI_RE);
   if (!m) return { who: null, title };
   const rest = String(title).slice(m[0].length).trim();
-  return { who: /gpt|джипити|гпт/i.test(m[1]) ? "gpt" : "claude", title: rest.charAt(0).toUpperCase() + rest.slice(1) };
+  return { who: /gpt|джипити|гпт/i.test(m[1]) ? "gpt" : "claude", title: rest.charAt(0).toUpperCase() + rest.slice(1), run: /^сдела(й|йте|ть)(?=[\s,.!:]|$)/i.test(rest) }; // \b не работает с русскими буквами
 }
 /** Строка статуса поручения из заметки: «🤖 Claude Code: готово · ссылка». */
 export function aiStatus(t) {
