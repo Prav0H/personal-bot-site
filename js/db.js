@@ -55,7 +55,38 @@ export async function allowed() {
   if (MOCK) return true;
   const { data, error } = await sb.rpc("pb_allowed"); if (error) return false; return !!data;
 }
-export async function logout() { if (!MOCK) await sb.auth.signOut(); location.hash = "#/"; location.reload(); }
+export async function logout() { try { localStorage.removeItem(DEVKEY); } catch (e) {} if (!MOCK) await sb.auth.signOut(); location.hash = "#/"; location.reload(); }
+
+/* ---------- вход без кода (01.12): ключ этого устройства ----------
+   После первого входа Кайрос создаёт личную ссылку входа Tropos (таблица login_links, в базе — только sha-256)
+   и хранит сам ключ в памяти телефона. Если вход «слетел» — входит по ключу сам, код не спрашивает.
+   Отозвать: Tropos → Профиль → ссылки входа («Кайрос · это устройство»). */
+const DEVKEY = "pb_devkey";
+const shaHex = async (t) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t))), (b) => b.toString(16).padStart(2, "0")).join("");
+export async function ensureDeviceKey() {
+  if (MOCK) return;
+  try {
+    if (localStorage.getItem(DEVKEY)) return;
+    let pid = null;
+    const r = await sb.rpc("my_person"); if (!r.error && r.data) pid = r.data;
+    if (!pid) { const { data: { user } } = await sb.auth.getUser(); const p = await sb.from("profiles").select("person_id").eq("id", user.id).maybeSingle(); pid = p.data?.person_id; }
+    if (!pid) return;
+    const tok = Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, "0")).join("");
+    const ins = await sb.from("login_links").insert({ person_id: pid, token_hash: await shaHex(tok), label: "Кайрос · " + (/iphone/i.test(navigator.userAgent) ? "iPhone" : "устройство") });
+    if (!ins.error) localStorage.setItem(DEVKEY, tok); else console.warn("devkey", ins.error.message);
+  } catch (e) { console.warn("devkey", e); }
+}
+/** Тихий вход по ключу устройства. true — вошли. */
+export async function deviceLogin() {
+  if (MOCK) return false;
+  let tok = null; try { tok = localStorage.getItem(DEVKEY); } catch (e) {}
+  if (!tok) return false;
+  try {
+    const j = await tg({ login: "link", token: tok });
+    const { error } = await sb.auth.verifyOtp({ token_hash: j.token_hash, type: "magiclink" });
+    return !error;
+  } catch (e) { if (/отозвали|неверная/i.test(e.message)) try { localStorage.removeItem(DEVKEY); } catch (x) {} return false; }
+}
 
 /* ---------- функция pb (уведомления, Claude) ---------- */
 export async function fn(body) {

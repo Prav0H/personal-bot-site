@@ -1,8 +1,9 @@
 // Кайрос — точка входа: вход, нижняя панель с голосом, переходы. Все экраны загружены заранее и рисуются из памяти.
-import { session, allowed, logout, MOCK } from "./db.js";
+import { session, allowed, logout, MOCK, ensureDeviceKey, deviceLogin } from "./db.js";
 import { $, $$, esc, toast, icon } from "./ui.js";
 import { loginScreen } from "./login.js";
 import * as store from "./store.js";
+const rows0 = (t) => store.rows(t);
 // Упрощено 01.12: «Задачи», «Входящие», «Векторы», «План дня». Прежние экраны (Сегодня, Финансы, Привычки, Календарь, Идеи…) убраны
 // из интерфейса, их файлы и данные в базе сохранены — вернуть можно, добавив сюда обратно.
 import * as tasks from "./tasks.js";
@@ -20,7 +21,7 @@ export const VERSION = "3.0";
 const PAGES = { tasks, vectors, vector: vectors, in: inb, plan, inbox, settings, siri };
 const ALIAS = { goals: "vectors", goal: "vector", today: "plan", evening: "plan", calendar: "plan", ideas: "in" }; // старые ссылки «Цели» ведут в «Векторы»
 const TAB = { vector: "vectors", inbox: "in", settings: "tasks", siri: "tasks" };
-const TABS = [["tasks", "Задачи"], ["in", "Входящие"], ["mic", ""], ["vectors", "Векторы"], ["plan", "План"]];
+const TABS = [["plan", "План"], ["tasks", "Задачи"], ["mic", ""], ["vectors", "Векторы"], ["in", "Входящие"]]; // порядок утверждён Левоном 01.12
 const app = $("#app");
 
 function shell() {
@@ -56,7 +57,9 @@ async function boot() {
   }
   let s = null;
   try { s = await session(); } catch (e) { s = null; }
+  if (!s && (await deviceLogin())) { try { s = await session(); } catch (e) { s = null; } }
   if (!s) return loginScreen(app, boot);
+  ensureDeviceKey(); // после входа код больше не спрашиваем — см. db.js
   // проверка доступа — в фоне, если на устройстве уже есть данные
   const cached = (() => { try { return localStorage.getItem("pb_cache_" + s.user.id); } catch (e) { return null; } })();
   if (!cached && !(await allowed())) {
@@ -67,13 +70,13 @@ async function boot() {
   if (!cached) app.innerHTML = `<div class="boot">Собираю ваши записи…</div>`;
   await store.init(S.uid);
   shell();
-  if (!location.hash || location.hash === "#/") location.hash = "#/tasks";
+  if (!location.hash || location.hash === "#/") location.hash = "#/plan";
   route();
   // векторы Дентдилер и Потолочники + задачи из центра — один раз, после свежих данных из базы
   let seeded = false;
-  const trySeed = () => { if (seeded || (!MOCK && !store.syncedAt())) return; seeded = true; if (vectors.seed()) route(true); };
+  const trySeed = () => { if (seeded || (!MOCK && !store.syncedAt())) return; seeded = true; const a = vectors.seed(), b = inb.phrasesToTasks(); if (a || b) route(true); };
   trySeed();
-  store.onChange((kind) => { syncBadge(); if (kind === "remote") trySeed(); if (kind === "remote" && !document.querySelector(".sheet-wrap") && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) route(true); });
+  store.onChange((kind) => { syncBadge(); if (kind === "remote") { trySeed(); if (seeded && rows0("pb_inbox").length) inb.phrasesToTasks(); } if (kind === "remote" && !document.querySelector(".sheet-wrap") && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) route(true); });
   syncBadge(); addEventListener("online", syncBadge); addEventListener("offline", syncBadge);
 }
 

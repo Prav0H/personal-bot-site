@@ -36,7 +36,6 @@ function vectorSheet(g0, onChange) {
 export function render(main, id) {
   if (id) return detail(main, id);
   const td = today(), list = active(), arch = rows("pb_goals").filter((g) => g.status === "done");
-  const inboxN = rows("pb_tasks").filter((t) => !t.done_at && !t.goal_id).length;
   main.innerHTML = `<div class="cap" style="margin-top:6px">Векторы</div><h1>Куда движемся</h1>
     ${list.map((g) => {
       const ts = rows("pb_tasks").filter((t) => t.goal_id === g.id), open = ts.filter((t) => !t.done_at), done = ts.length - open.length;
@@ -47,7 +46,6 @@ export function render(main, id) {
         <div class="row small muted" style="justify-content:space-between"><span>сделано ${done} из ${ts.length}</span><span${q1 ? ' style="color:var(--gold2)"' : ""}>срочно и важно: ${q1}</span>${late ? `<span style="color:var(--bad)">просрочено: ${late}</span>` : ""}</div></a>`;
     }).join("") || `<div class="empty">Векторов пока нет</div>`}
     <button class="btn wide" id="nv" style="border-color:var(--gold);color:var(--gold2)">＋ Новый вектор</button>
-    <a class="card flat" href="#/in" style="display:block;color:inherit;margin-top:12px"><div class="row" style="justify-content:space-between"><span>📥 Входящие — задачи без вектора</span><b>${inboxN}</b></div></a>
     ${arch.length ? `<div class="cap">Архив · ${arch.length}</div><div class="card flat">${arch.map((g) => `<a class="li" href="#/vector/${g.id}" style="color:inherit"><span class="ic">✓</span><div class="tx">${esc(g.title)}</div></a>`).join("")}</div>` : ""}`;
   $("#nv", main).onclick = () => vectorSheet({}, () => render(main));
 }

@@ -1,6 +1,6 @@
 // «Входящие» (основной раздел, 01.12): «Входящие задачи» — задачи без вектора, «Входящие идеи» — идеи (pb_ideas).
 // Идеи хранятся отдельно и сами в задачи не превращаются — только кнопкой «в задачу», если решите.
-import { rows, add, patch } from "./store.js";
+import { rows, add, patch, remove } from "./store.js";
 import { today } from "./db.js";
 import { $, $$, esc, toast, dRel } from "./ui.js";
 import { byDeadline } from "./model.js";
@@ -8,16 +8,27 @@ import { taskRow, bindTasks, taskSheet } from "./tasks.js";
 import { ideaSheet } from "./ideas.js";
 
 let tab = "tasks";
+
+/** Фразы, которые Siri не разобрала (pb_inbox), становятся обычными задачами без вектора — во «Входящих задачах». */
+export function phrasesToTasks() {
+  const list = [...rows("pb_inbox")];
+  list.forEach((it) => {
+    const g = it.guess || {};
+    if (g.type === "idea" && g.confident) add("pb_ideas", { text: g.title || it.text, area: "личное" });
+    else add("pb_tasks", { title: String(g.title || it.text).slice(0, 200), note: g.title && g.title !== it.text ? "Сказано: " + it.text : "", day: null, time: "", important: false, urgent: false, area: "личное", goal_id: null, in_plan: false, moves: 0 });
+    remove("pb_inbox", it.id);
+  });
+  return list.length > 0;
+}
 const openIdeas = () => rows("pb_ideas").filter((i) => !["done", "dropped", "work"].includes(i.status)).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
 
 export function render(main, arg) {
   if (arg === "ideas" || arg === "tasks") { tab = arg; history.replaceState(null, "", "#/in"); }
   const td = today();
   const tasks = rows("pb_tasks").filter((t) => !t.done_at && !t.goal_id).sort(byDeadline);
-  const ideas = openIdeas(), phrases = rows("pb_inbox").length;
+  const ideas = openIdeas();
   main.innerHTML = `<h1 style="margin-top:6px">Входящие</h1>
     <div class="seg" id="sg" style="margin:10px 0">${[["tasks", `Задачи · ${tasks.length}`], ["ideas", `Идеи · ${ideas.length}`]].map(([k, l]) => `<button data-s="${k}" class="${tab === k ? "on" : ""}">${l}</button>`).join("")}</div>
-    ${phrases ? `<a class="btn wide" href="#/inbox" style="margin-bottom:10px">Неразобранные фразы · ${phrases}</a>` : ""}
     ${tab === "tasks"
       ? `<div class="card flat">${tasks.map((t) => taskRow(t, td)).join("") || `<div class="empty">Пусто</div>`}</div>`
       : `<div class="card flat">${ideas.map((i) => `<div class="task" data-idea="${i.id}"><span class="ic" style="width:22px;text-align:center">💡</span><div class="t"><div class="tt">${esc(i.text)}</div>

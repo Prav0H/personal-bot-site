@@ -22,7 +22,7 @@ export function toggleDone(t) {
       toast(`Готово ✓ Следующий раз — ${dRel(nd, today())}`); return;
     }
   }
-  if (done) toast("Готово ✓");
+  if (done) toast("Готово ✓ — теперь в «Сделанных задачах»");
 }
 function guessRemind(t) {
   if (!t.remind_at || !t.day) return "";

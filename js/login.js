@@ -6,7 +6,7 @@ const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem(
 
 export async function loginScreen(app, onDone, msg = "") {
   app.innerHTML = `<div class="login"><div class="logo"><img src="icons/icon-192.png" alt="">КАЙРОС</div><div id="lb"><div class="boot">Загрузка…</div></div>
-    <p class="hint center" style="margin-top:14px">Вход нужен один раз на этом iPhone — дальше Кайрос открывается сразу.</p>
+    <p class="hint center" style="margin-top:14px">Код нужен последний раз — дальше Кайрос открывается на этом телефоне сам, без кода.</p>
     <button class="btn ghost sm" id="byMail" style="margin-top:4px;opacity:.6">или по почте и паролю</button></div>`;
   $("#byMail").onclick = () => mailForm(app, onDone);
   let people = [];
