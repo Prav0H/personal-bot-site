@@ -116,13 +116,12 @@ export function moveSheet(t, onChange, title = "Перенести задачу"
 }
 
 /* ====== матрица Эйзенхауэра (общая для векторов) ====== */
-export function matrixHtml(open, td = today()) {
+export function matrixHtml(open, td = today(), showVec = true) {
   const Q = [[], [], [], [], []];
   open.forEach((t) => Q[quad(t, td)].push(t));
-  Q.forEach((l) => l.sort(byDeadline));
+  Q.forEach((l) => l.sort(open[0]?.done_at ? (a, b) => String(b.done_at).localeCompare(String(a.done_at)) : byDeadline));
   return `<div class="mx">${[1, 2, 3, 4].map((k) => `<div class="q ${QUAD[k].cls}" data-q="${k}"><div class="qh"><span>${QUAD[k].t}</span><b>${Q[k].length}</b></div><div class="qs">
-      ${Q[k].map((t) => `<div class="qi" data-id="${t.id}"><button class="ck" aria-label="Готово"></button><div><div class="tt">${esc(t.title)}</div><div class="s${t.day && t.day < td ? " late" : ""}">${esc(deadline(t, td))}</div></div></div>`).join("") || `<div class="s dim" style="font-size:11px;padding:6px 0">${QUAD[k].s}</div>`}</div><div class="more">листайте →</div></div>`).join("")}</div>
-      <p class="hint center">Внутри квадранта — по сроку. Удерживайте задачу, чтобы перетащить в другой квадрант.</p>`;
+      ${Q[k].map((t) => `<div class="qi${t.done_at ? " done" : ""}" data-id="${t.id}"><button class="ck${t.done_at ? " on" : ""}" aria-label="Готово"></button><div><div class="tt">${esc(t.title)}</div><div class="s${!t.done_at && t.day && t.day < td ? " late" : ""}">${t.done_at ? "сделано " + dShort(String(t.done_at).slice(0, 10)) : esc(deadline(t, td))}${showVec && t.goal_id ? " · " + esc(goalName(t.goal_id)) : ""}</div></div></div>`).join("") || `<div class="s dim" style="font-size:11px;padding:6px 0">${QUAD[k].s}</div>`}</div><div class="more">листайте →</div></div>`).join("")}</div>`;
 }
 export function bindMatrix(main, re) {
   main._re = re;
@@ -135,27 +134,55 @@ export function bindMatrix(main, re) {
   });
 }
 
-/* ====== экран «Задачи»: общий список, «Входящие» (без вектора), выполненные ====== */
-let show = "all";
+/* ====== экран «Задачи»: матрица всех актуальных задач, фильтры, «Сделанные задачи» ====== */
+const F = { vector: "", period: "all" }; // vector: "" — все, "none" — без вектора, иначе id вектора
+let doneMode = false;
+const PERIODS = [["all", "Любой срок"], ["late", "Просрочено"], ["today", "Сегодня"], ["week", "7 дней"], ["month", "30 дней"], ["nodate", "Без срока"]];
+function byPeriod(t, td) {
+  const d = doneMode ? String(t.done_at).slice(0, 10) : t.day;
+  if (F.period === "all") return true;
+  if (F.period === "nodate") return !doneMode && !t.day;
+  if (!d) return false;
+  if (F.period === "late") return !doneMode && d < td;
+  if (F.period === "today") return doneMode ? d === td : d <= td;
+  const n = F.period === "week" ? 6 : 29;
+  return doneMode ? d >= addDays(td, -n) : d <= addDays(td, n);
+}
+const byVector = (t) => !F.vector || (F.vector === "none" ? !t.goal_id : t.goal_id === F.vector);
+
+function filterSheet(onChange) {
+  const goals = rows("pb_goals").filter((g) => g.status !== "done");
+  const vecs = [["", "Все"], ...goals.map((g) => [g.id, g.title]), ["none", "Без вектора"]];
+  const s = sheet(`<h2>Фильтры</h2>
+    <label class="f">Вектор</label><div class="chips" id="fv">${vecs.map(([v, l]) => `<button class="chip${F.vector === v ? " on" : ""}" data-v="${v}">${esc(l)}</button>`).join("")}</div>
+    <label class="f">${doneMode ? "Когда сделано" : "Срок"}</label><div class="chips" id="fp">${PERIODS.filter(([k]) => !doneMode || !["late", "nodate"].includes(k)).map(([k, l]) => `<button class="chip${F.period === k ? " on" : ""}" data-p="${k}">${doneMode && k === "week" ? "За 7 дней" : doneMode && k === "month" ? "За 30 дней" : l}</button>`).join("")}</div>
+    <div class="row" style="margin-top:14px"><button class="btn" id="fr">Сбросить</button><button class="btn pri grow" data-close>Готово</button></div>`, { onClose: onChange });
+  const el = s.el;
+  $$("#fv .chip", el).forEach((b) => (b.onclick = () => { F.vector = b.dataset.v; $$("#fv .chip", el).forEach((x) => x.classList.toggle("on", x === b)); }));
+  $$("#fp .chip", el).forEach((b) => (b.onclick = () => { F.period = b.dataset.p; $$("#fp .chip", el).forEach((x) => x.classList.toggle("on", x === b)); }));
+  $("#fr", el).onclick = () => { F.vector = ""; F.period = "all"; s.close(); };
+}
+
 export function render(main, arg) {
-  if (arg) { show = arg; history.replaceState(null, "", "#/tasks"); }
+  if (arg === "done") { doneMode = true; history.replaceState(null, "", "#/tasks"); }
   const td = today(), all = rows("pb_tasks");
-  const open = all.filter((t) => !t.done_at).sort(byDeadline);
-  const inbox = open.filter((t) => !t.goal_id), phrases = rows("pb_inbox").length;
-  const doneAll = all.filter((t) => t.done_at).sort((a, b) => String(b.done_at).localeCompare(String(a.done_at)));
-  const weekAgo = addDays(td, -6), doneWeek = doneAll.filter((t) => String(t.done_at).slice(0, 10) >= weekAgo).length;
-  const late = open.filter((t) => t.day && t.day < td).length;
-  const list = show === "all" ? open : show === "inbox" ? inbox : doneAll.slice(0, 60);
-  main.innerHTML = `<div class="top" style="margin-top:6px"><div class="cap" style="margin:0">Задачи</div><a class="small muted" href="#/settings">⚙ Настройки</a></div><h1>Все задачи</h1>
-    <div class="row small muted" style="justify-content:space-between;margin:2px 0 10px"><span>открыто: <b>${open.length}</b></span><span>сделано за неделю: <b>${doneWeek}</b></span><span${late ? ' style="color:var(--bad)"' : ""}>просрочено: <b>${late}</b></span></div>
-    <div class="seg" id="sh" style="margin-bottom:10px">${[["all", `Все · ${open.length}`], ["inbox", `Входящие · ${inbox.length}`], ["done", "Сделано"]].map(([k, l]) => `<button data-s="${k}" class="${show === k ? "on" : ""}">${l}</button>`).join("")}</div>
-    ${show === "inbox" ? `<p class="hint">Задачи без вектора. Откройте задачу и выберите вектор — она появится в его матрице.</p>${phrases ? `<a class="btn wide" href="#/inbox" style="margin-bottom:10px">Неразобранные фразы · ${phrases}</a>` : ""}` : ""}
-    <div class="card flat">${list.map((t) => taskRow(t, td)).join("") || `<div class="empty">${show === "done" ? "Пока ничего" : "Задач нет"}</div>`}</div>
-    <button class="fab" id="add" aria-label="Новая задача">＋</button>`;
+  const base = all.filter((t) => (doneMode ? t.done_at : !t.done_at));
+  const list = base.filter((t) => byVector(t) && byPeriod(t, td));
+  const nF = (F.vector ? 1 : 0) + (F.period !== "all" ? 1 : 0);
+  const fLabel = [F.vector ? (F.vector === "none" ? "без вектора" : goalName(F.vector)) : "", F.period !== "all" ? PERIODS.find(([k]) => k === F.period)[1].toLowerCase() : ""].filter(Boolean).join(" · ");
+  main.innerHTML = `<div class="top" style="margin-top:6px"><h1 style="margin:0">${doneMode ? "Сделанные задачи" : "Задачи"}</h1><a class="small muted" href="#/settings" aria-label="Настройки">⚙</a></div>
+    <div class="row" style="margin:10px 0">
+      <button class="btn sm${nF ? " pri" : ""}" id="flt">Фильтры${nF ? " · " + nF : ""}</button>
+      <button class="btn sm${doneMode ? " pri" : ""}" id="dn">${doneMode ? "‹ Актуальные" : "Сделанные задачи"}</button>
+      <span class="small muted grow" style="text-align:right">${list.length}${list.length !== base.length ? " из " + base.length : ""}</span></div>
+    ${fLabel ? `<p class="small muted" style="margin:-4px 0 8px">${esc(fLabel)}</p>` : ""}
+    ${matrixHtml(list, td)}
+    ${doneMode ? "" : `<button class="fab" id="add" aria-label="Новая задача">＋</button>`}`;
   const re = () => render(main);
-  $$("#sh button", main).forEach((b) => (b.onclick = () => { show = b.dataset.s; re(); }));
-  $("#add", main).onclick = () => taskSheet({}, re);
-  bindTasks(main, re);
+  $("#flt", main).onclick = () => filterSheet(re);
+  $("#dn", main).onclick = () => { doneMode = !doneMode; F.period = "all"; re(); };
+  const add = $("#add", main); if (add) add.onclick = () => taskSheet(F.vector && F.vector !== "none" ? { goal_id: F.vector } : {}, re);
+  bindMatrix(main, re);
 }
 
 /** Перетаскивание между квадрантами: мышью и пальцем (удержать ~0,3 с). */

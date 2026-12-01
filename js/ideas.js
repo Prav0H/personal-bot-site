@@ -38,7 +38,7 @@ export function ideaSheet(i0, onChange) {
     <button class="btn pri wide" id="sv" style="margin-top:12px">${isNew ? "Сохранить идею" : "Сохранить"}</button>
     ${isNew ? "" : `<div class="cap">Разбор Claude</div><div id="ai">${i.ai_review ? `<div class="ai">${aiHtml(i.ai_review)}</div>` : `<p class="muted small">Польза, реальность, сложность, как проверить и первый шаг.</p>`}</div>
     <button class="btn wide blue" id="ask">✨ ${i.ai_review ? "Оценить заново" : "Оценить с Claude"}</button>
-    <div class="row2"><button class="btn" id="tk">→ В задачу</button><button class="btn" id="tg">→ В цель</button></div>
+    <div class="row2"><button class="btn" id="tk">→ В задачу</button><button class="btn" id="tg">→ В вектор</button></div>
     <div class="row2"><button class="btn" id="dn">Отложить / сделано</button><button class="btn danger" id="dl">Удалить</button></div>`}`);
   const el = s.el;
   let area = i.area;

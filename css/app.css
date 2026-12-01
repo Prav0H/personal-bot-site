@@ -263,3 +263,22 @@ details summary{cursor:pointer;list-style:none} details summary::-webkit-details
 .qs .qi{break-inside:avoid;-webkit-column-break-inside:avoid}
 .q .more{font-size:10px;color:var(--gold);text-align:right;padding-top:2px;visibility:hidden}
 .q.has-more .more{visibility:visible}
+
+/* 01.12: выполненные в матрице, «План дня» */
+.qi.done .tt{text-decoration:line-through;color:var(--dim)}
+.tl{position:relative;margin:8px 0 6px}
+.tl .hr{position:absolute;left:0;right:0;height:46px;border-top:1px solid var(--line);cursor:pointer}
+.tl .hr span{position:absolute;left:0;top:-7px;font-size:10.5px;color:var(--muted);background:var(--bg,#15120f);padding-right:4px}
+.tl .now{position:absolute;left:44px;right:0;border-top:2px solid var(--terra);z-index:2;pointer-events:none}
+.blk{position:absolute;display:flex;gap:6px;align-items:flex-start;border:1px solid var(--gold);border-radius:10px;padding:4px 7px;background:linear-gradient(180deg,rgba(212,174,94,.12),transparent),var(--card);overflow:hidden;z-index:1;box-sizing:border-box}
+.blk.ev{border-color:var(--line2)}
+.blk .bb{flex:1;min-width:0;cursor:pointer}
+.blk .tt{font-size:12.5px;font-weight:500;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.blk .s{font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.blk .ck{width:16px;height:16px;flex:none;margin-top:1px}
+.blk.done{opacity:.55}.blk.done .tt{text-decoration:line-through}
+.rem{margin:10px 0 4px;display:flex;flex-direction:column;gap:5px}
+.remi{display:flex;gap:8px;align-items:center;border:1px dashed var(--line2);border-radius:10px;padding:5px 6px 5px 9px;font-size:12px}
+.remi .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.x2{border:0;background:transparent;color:var(--muted);font-size:14px;width:30px;height:30px;cursor:pointer;flex:none}
+.link{border:0;background:transparent;color:var(--gold);padding:4px 0;text-align:left;cursor:pointer}

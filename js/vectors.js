@@ -47,7 +47,7 @@ export function render(main, id) {
         <div class="row small muted" style="justify-content:space-between"><span>сделано ${done} из ${ts.length}</span><span${q1 ? ' style="color:var(--gold2)"' : ""}>срочно и важно: ${q1}</span>${late ? `<span style="color:var(--bad)">просрочено: ${late}</span>` : ""}</div></a>`;
     }).join("") || `<div class="empty">Векторов пока нет</div>`}
     <button class="btn wide" id="nv" style="border-color:var(--gold);color:var(--gold2)">＋ Новый вектор</button>
-    <a class="card flat" href="#/tasks/inbox" style="display:block;color:inherit;margin-top:12px"><div class="row" style="justify-content:space-between"><span>📥 Входящие — задачи без вектора</span><b>${inboxN}</b></div></a>
+    <a class="card flat" href="#/in" style="display:block;color:inherit;margin-top:12px"><div class="row" style="justify-content:space-between"><span>📥 Входящие — задачи без вектора</span><b>${inboxN}</b></div></a>
     ${arch.length ? `<div class="cap">Архив · ${arch.length}</div><div class="card flat">${arch.map((g) => `<a class="li" href="#/vector/${g.id}" style="color:inherit"><span class="ic">✓</span><div class="tx">${esc(g.title)}</div></a>`).join("")}</div>` : ""}`;
   $("#nv", main).onclick = () => vectorSheet({}, () => render(main));
 }
@@ -62,7 +62,7 @@ function detail(main, id) {
     <div class="top"><h1>${esc(g.title)}</h1><button class="btn sm" id="ed">Изменить</button></div>
     ${g.why ? `<p class="voice">${esc(g.why)}</p>` : ""}
     <div class="row small muted" style="justify-content:space-between;margin:2px 0 10px"><span>открыто: <b>${open.length}</b></span><span>сделано: <b>${done.length}</b> из ${ts.length}</span></div>
-    ${matrixHtml(open, td)}
+    ${matrixHtml(open, td, false)}
     <button class="btn wide" id="at" style="margin-top:8px">＋ Задача в «${esc(g.title)}»</button>
     ${done.length ? `<button class="btn ghost wide" id="sd" style="margin-top:8px">${showDone ? "Скрыть выполненные" : `Выполненные · ${done.length}`}</button>
       ${showDone ? `<div class="card flat" id="dl">${done.map((t) => taskRow(t, td)).join("")}</div>` : ""}` : ""}`;

@@ -11,11 +11,11 @@ const ORDER = { task: ["task", "expense", "idea"], expense: ["expense", "task"],
 export function render(main) {
   const items = [...rows("pb_inbox")].sort((a, b) => String(b.created_at).localeCompare(a.created_at));
   const sel = {};
-  main.innerHTML = `<a class="back" href="#/tasks">‹ Задачи</a><div class="cap" style="margin-top:2px">Входящие · ${items.length}</div>
+  main.innerHTML = `<a class="back" href="#/in">‹ Входящие</a><div class="cap" style="margin-top:2px">Входящие · ${items.length}</div>
     <h1>${items.length ? "Разбери, что я не понял" : "Всё разобрано"}</h1><p class="voice">${items.length ? "Остальное разложил сам. Выбери тип — или поправь мой вариант." : "Когда я не уверен, что вы сказали, фраза попадает сюда."}</p>
     ${items.map((it) => {
       const g = it.guess && it.guess.type ? it.guess : parse(it.text, cats(), null, goalsList());
-      const types = ["task"]; // упрощено 01.12: Кайрос ведёт только задачи
+      const types = g.type === "idea" ? ["idea", "task"] : ["task", "idea"]; // 01.12: только задачи и идеи
       sel[it.id] = types[0];
       return `<div class="card" data-i="${it.id}"><div class="quote">«${esc(it.text)}»</div><div class="small muted" style="margin:4px 0 8px">${esc(guessText(g))}</div>
         <div class="row" style="justify-content:space-between"><div class="chips">${types.map((t, i) => `<button class="chip${i === 0 ? " on" : ""}" data-t="${t}">${TYPE_LABEL[t]}</button>`).join("")}</div><button class="btn ghost sm" data-x>✕</button></div></div>`;

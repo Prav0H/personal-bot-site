@@ -10,14 +10,14 @@ import { cats, remindAt, QUAD, quad } from "./model.js";
 /** Создать запись по разбору. Возвращает подпись для подтверждения. */
 export function commit(p, type = p.type) {
   const td = today();
-  type = "task"; // упрощено 01.12: всё, что сказано, — задача (траты, идеи, привычки, события из интерфейса убраны)
+  type = type === "idea" ? "idea" : "task"; // 01.12: только задачи и идеи (траты, привычки, события из интерфейса убраны)
   if (type === "expense") {
     if (!(p.amount > 0)) throw new Error("Не нашёл сумму — скажите, например, «такси 800»");
     const cat = p.goal_id ? "Целевые" : p.category || "Прочее";
     add("pb_expenses", { amount: p.amount, category: cat, kind: p.kind || "личное", day: p.day || td, note: "", title: p.title, planned: !!p.planned, goal_id: p.goal_id || null });
     return `${p.planned ? "Платёж запланирован" : "Расход записан"}: ${rub(p.amount)} · ${cat}${p.goal ? " · цель «" + p.goal + "»" : ""}`;
   }
-  if (type === "idea") { add("pb_ideas", { text: p.title || p.text, area: p.kind === "рабочее" ? "работа" : "личное" }); return "Идея сохранена"; }
+  if (type === "idea") { add("pb_ideas", { text: p.title || p.text, area: p.kind === "рабочее" ? "работа" : "личное" }); return "Идея → «Входящие идеи»"; }
   if (type === "habit") { add("pb_habits", { title: p.title, active: true, days: p.habitDays, time: p.time || "", sort: rows("pb_habits").length }); return "Привычка добавлена"; }
   if (type === "event") {
     add("pb_events", { title: p.title, day: p.day || td, time: p.time || "", remind_at: p.time ? remindAt(p.day || td, p.time, "15") : null });
@@ -29,6 +29,9 @@ export function commit(p, type = p.type) {
 }
 /** Цели (проекты) для «в проект …». */
 export const goalsList = () => rows("pb_goals").filter((g) => g.status !== "done").map((g) => ({ id: g.id, title: g.title }));
+
+/** Идея — только если фраза явно об идее («идея …», «мысль …»); иначе задача. */
+export const autoType = (p) => (p.type === "idea" && p.confident ? "idea" : "task");
 
 export function toInbox(p) { add("pb_inbox", { text: p.text, guess: p }); }
 
@@ -105,7 +108,7 @@ export function openVoice(onDone) {
   const draw = () => {
     const v = ta.value.trim();
     if (!v) { $("#pv", el).innerHTML = ""; $("#vtype", el).innerHTML = ""; return; }
-    const p = parse(v, cats(), hints(), goalsList()), type = "task";
+    const p = parse(v, cats(), hints(), goalsList()), type = chosen || autoType(p);
     const bits = [`<span class="tag ${type === "expense" ? "terra" : "gold"}">${TYPE_LABEL[type]}</span>`];
     if (type === "expense" && p.amount) bits.push(`<span class="chip">${rub(p.amount)}</span>`, `<span class="chip">${esc(p.category)}</span>`);
     if (p.day && type !== "idea" && type !== "habit") bits.push(`<span class="chip">${dRel(p.day, today())}</span>`);
@@ -114,7 +117,7 @@ export function openVoice(onDone) {
     if (type === "task" && (p.important || p.urgent)) bits.push(`<span class="chip">${p.urgent ? "срочно" : ""}${p.urgent && p.important ? " · " : ""}${p.important ? "важно" : ""}</span>`);
     
     $("#pv", el).innerHTML = bits.join("");
-    $("#vtype", el).innerHTML = Object.entries({ task: TYPE_LABEL.task }).map(([k, l]) => `<button class="chip${k === type ? " on" : ""}" data-t="${k}">${k === type ? l : "Это " + l.toLowerCase()}</button>`).join("");
+    $("#vtype", el).innerHTML = Object.entries({ task: TYPE_LABEL.task, idea: TYPE_LABEL.idea }).map(([k, l]) => `<button class="chip${k === type ? " on" : ""}" data-t="${k}">${k === type ? l : "Это " + l.toLowerCase()}</button>`).join("");
     $$("#vtype .chip", el).forEach((b) => (b.onclick = () => { chosen = b.dataset.t; draw(); }));
   };
   ta.oninput = draw;
@@ -125,7 +128,7 @@ export function openVoice(onDone) {
     const v = ta.value.trim(); if (!v) return toast("Скажите или напишите что-нибудь", true);
     const p = parse(v, cats(), hints(), goalsList());
     try {
-      toast(commit(p, "task"));
+      toast(commit(p, chosen || autoType(p)));
       s.close();
     } catch (e) { toast(e.message, true); }
   };

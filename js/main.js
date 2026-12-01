@@ -3,11 +3,13 @@ import { session, allowed, logout, MOCK } from "./db.js";
 import { $, $$, esc, toast, icon } from "./ui.js";
 import { loginScreen } from "./login.js";
 import * as store from "./store.js";
-// Упрощено 01.12: только «Задачи» и «Векторы». Прежние экраны (Сегодня, Финансы, Привычки, Календарь, Идеи…) убраны
+// Упрощено 01.12: «Задачи», «Входящие», «Векторы», «План дня». Прежние экраны (Сегодня, Финансы, Привычки, Календарь, Идеи…) убраны
 // из интерфейса, их файлы и данные в базе сохранены — вернуть можно, добавив сюда обратно.
 import * as tasks from "./tasks.js";
 import * as vectors from "./vectors.js";
 import * as inbox from "./inbox.js";
+import * as inb from "./in.js";
+import * as plan from "./plan.js";
 import * as settings from "./settings.js";
 import * as siri from "./siri.js";
 import { openVoice } from "./voice.js";
@@ -15,10 +17,10 @@ import { openVoice } from "./voice.js";
 export const S = { uid: null, get set() { return store.settings(); } };
 export const VERSION = "3.0";
 
-const PAGES = { tasks, vectors, vector: vectors, inbox, settings, siri };
-const ALIAS = { goals: "vectors", goal: "vector" }; // старые ссылки «Цели» ведут в «Векторы»
-const TAB = { vector: "vectors", inbox: "tasks", settings: "tasks", siri: "tasks" };
-const TABS = [["tasks", "Задачи"], ["mic", ""], ["vectors", "Векторы"]];
+const PAGES = { tasks, vectors, vector: vectors, in: inb, plan, inbox, settings, siri };
+const ALIAS = { goals: "vectors", goal: "vector", today: "plan", evening: "plan", calendar: "plan", ideas: "in" }; // старые ссылки «Цели» ведут в «Векторы»
+const TAB = { vector: "vectors", inbox: "in", settings: "tasks", siri: "tasks" };
+const TABS = [["tasks", "Задачи"], ["in", "Входящие"], ["mic", ""], ["vectors", "Векторы"], ["plan", "План"]];
 const app = $("#app");
 
 function shell() {
@@ -30,7 +32,7 @@ function shell() {
 let current = "";
 function route(keepScroll) {
   if (!S.uid) return;
-  if (location.hash.startsWith("#/add?")) { import("./quick.js").then(({ handleQuick }) => { const to = handleQuick(); location.hash = "#/" + (to === "inbox" ? "tasks/inbox" : "tasks"); }); return; }
+  if (location.hash.startsWith("#/add?")) { import("./quick.js").then(({ handleQuick }) => { const to = handleQuick(); location.hash = "#/" + (to || "tasks"); }); return; }
   const [name0 = "tasks", arg] = location.hash.replace(/^#\/?/, "").split("/");
   const name = ALIAS[name0] || name0, page = PAGES[name] ? name : "tasks";
   $$(".tabs a").forEach((a) => a.classList.toggle("on", a.dataset.tab === (TAB[page] || page)));
