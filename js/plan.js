@@ -1,8 +1,8 @@
 // «План дня» (уточнение Левона 01.12 22:01): самостоятельный почасовой план крупными мазками, который пишется вручную.
 // НИКАКИХ связей с «Задачами», «Входящими» и «Векторами»: задачи сюда не подтягиваются, блоки на задачи не ссылаются.
 // Хранение без новой таблицы: блоки — строки pb_events (title, day, time, minutes); отметка «выполнено» — JSON в note.
-// Сверху — утреннее и вечернее уведомление; «✕» прячет их только с экрана на этот день, настройки уведомлений не меняются.
-import { rows, add, patch, remove, settings } from "./store.js";
+// Утреннее и вечернее уведомления настраиваются в «Настройки» (⚙ на экране «Задачи»), здесь их нет.
+import { rows, add, patch, remove } from "./store.js";
 import { today, addDays } from "./db.js";
 import { $, $$, esc, toast, sheet, confirmBox, dRel } from "./ui.js";
 
@@ -14,20 +14,6 @@ const toMin = (t) => { const [h, m] = String(t || "").split(":").map(Number); re
 const toTime = (n) => `${String(Math.floor(n / 60) % 24).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
 const blockTitle = (e) => e.title || "Блок";
 const blocks = (d) => rows("pb_events").filter((e) => e.day === d && toMin(e.time) != null).sort((a, b) => toMin(a.time) - toMin(b.time));
-
-/* ---------- скрытые напоминания: только на этом устройстве и только на выбранный день ---------- */
-const hideKey = (d) => "pb_hide_" + d;
-const hidden = (d) => { try { return JSON.parse(localStorage.getItem(hideKey(d)) || "[]"); } catch (e) { return []; } };
-const setHidden = (d, list) => { try { localStorage.setItem(hideKey(d), JSON.stringify(list)); } catch (e) {} };
-
-function reminders(d) {
-  const st = settings(), out = [];
-  if (d === today() && st.push_on !== false) {
-    out.push({ k: "morning", ic: "☀️", t: `${String(st.morning || "08:00").slice(0, 5)} · утреннее уведомление` });
-    out.push({ k: "evening", ic: "🌙", t: `${String(st.evening || "21:00").slice(0, 5)} · вечернее уведомление` });
-  }
-  return out.sort((a, b) => a.t.localeCompare(b.t));
-}
 
 /** Карточка блока (новый — без id). */
 function blockSheet(e0, onChange) {
@@ -66,12 +52,9 @@ export function render(main, arg) {
   // пересекающиеся блоки — рядом, в колонках
   const cols = []; list.forEach((e) => { const s0 = toMin(e.time); let c = cols.findIndex((end) => end <= s0); if (c < 0) { c = cols.length; cols.push(0); } cols[c] = s0 + (+e.minutes || 60); e._c = c; });
   const nc = Math.max(1, cols.length);
-  const hid = hidden(day), rem = reminders(day), remShown = rem.filter((r) => !hid.includes(r.k));
   const done = list.filter((e) => meta(e).done).length, minutes = list.reduce((a, e) => a + (+e.minutes || 60), 0);
   const nowMin = day === td ? new Date().getHours() * 60 + new Date().getMinutes() : null;
   main.innerHTML = `<div class="top" style="margin-top:6px"><button class="btn sm" id="pv" aria-label="Предыдущий день">‹</button><h1 style="margin:0;text-align:center">План · ${esc(dRel(day, td))}</h1><button class="btn sm" id="nx" aria-label="Следующий день">›</button></div>
-    ${remShown.length || hid.length ? `<div class="rem">${remShown.map((r) => `<div class="remi"><span>${r.ic}</span><span class="grow">${esc(r.t)}</span><button class="x2" data-h="${r.k}" aria-label="Скрыть">✕</button></div>`).join("")}
-      ${hid.length ? `<button class="link small" id="unh">Скрытые напоминания · ${hid.length} — показать</button>` : ""}</div>` : ""}
     <div class="tl" style="height:${(h1 - h0) * HOUR}px">
       ${Array.from({ length: h1 - h0 }, (_, i) => `<div class="hr" data-h="${h0 + i}" style="top:${i * HOUR}px"><span>${String(h0 + i).padStart(2, "0")}:00</span></div>`).join("")}
       ${nowMin != null && nowMin >= h0 * 60 && nowMin <= h1 * 60 ? `<div class="now" style="top:${((nowMin - h0 * 60) * HOUR) / 60}px"></div>` : ""}
@@ -96,6 +79,4 @@ export function render(main, arg) {
     $(".ck", b).onclick = (ev) => { ev.stopPropagation(); const x = e(); if (x) { toggleBlock(x); re(); } };
     $(".bb", b).onclick = () => blockSheet(e(), re);
   });
-  $$("[data-h]", main).forEach((x) => x.tagName === "BUTTON" && (x.onclick = () => { setHidden(day, [...hid, x.dataset.h]); re(); }));
-  const unh = $("#unh", main); if (unh) unh.onclick = () => { setHidden(day, []); re(); };
 }
