@@ -5,7 +5,7 @@ import { today } from "./db.js";
 import { $, $$, esc, toast, sheet, rub, dRel } from "./ui.js";
 import { parse, TYPE_LABEL } from "./parse.js";
 import { hints, learnType } from "./assistant.js";
-import { cats, remindAt, QUAD, quad } from "./model.js";
+import { cats, remindAt, QUAD, quad, splitWho } from "./model.js";
 
 /** Создать запись по разбору. Возвращает подпись для подтверждения. */
 export function commit(p, type = p.type) {
@@ -24,7 +24,10 @@ export function commit(p, type = p.type) {
     return `Событие: ${dRel(p.day || td, td)}${p.time ? " в " + p.time : ""}${p.time ? " · напомню за 15 минут" : ""}`;
   }
   const remind = p.remind || p.time ? remindAt(p.day || td, p.time, p.time ? "0" : "m10") : null;
-  const t = add("pb_tasks", { title: p.title, note: "", day: p.deadline ? p.day : p.day || td, time: p.time || "", important: !!p.important, urgent: !!p.urgent, area: p.kind === "рабочее" ? "работа" : "личное", remind_at: remind, in_plan: false, moves: 0, goal_id: p.goal_id || null });
+  const sw = splitWho(p.title);
+  const t = add("pb_tasks", { title: sw.title, assignee: sw.who || "me", note: "", day: p.deadline ? p.day : p.day || td, time: p.time || "", important: !!p.important, urgent: !!p.urgent, area: p.kind === "рабочее" ? "работа" : "личное", remind_at: remind, in_plan: false, moves: 0, goal_id: p.goal_id || null });
+  if (sw.who === "claude") return "Отправлено Claude Code 🤖 — результат придёт уведомлением";
+  if (sw.who === "gpt") return "Задача для GPT сохранена";
   return `Задача: ${QUAD[quad(t, td)].t.toLowerCase()}${t.day ? " · " + dRel(t.day, td) : ""}${t.time ? " " + t.time : ""}${p.goal ? " · проект «" + p.goal + "»" : ""}${remind ? " · напомню" : ""}`;
 }
 /** Цели (проекты) для «в проект …». */

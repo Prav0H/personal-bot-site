@@ -45,6 +45,24 @@ export function goalStats(g) {
   const steps = tasks.length || ms.length, stepsDone = tasks.length ? done : ms.filter((m) => m.done).length;
   return { tasks, done, spent, left, steps, stepsDone, pct: steps ? stepsDone / steps : 0 };
 }
+/* ---------- кто делает задачу: я, Claude Code, GPT (01.12) ---------- */
+export const WHO = [["me", "Я"], ["claude", "Claude"], ["gpt", "GPT"]];
+export const AI_RE = /^\s*(claude|клод|клауд|клоуд|gpt|джипити|гпт)\s*[,:—\-.!]?\s+/i;
+/** «Claude, сделай…» → { who: "claude", title: "Сделай…" }; без обращения — исполнитель не меняется. */
+export function splitWho(title) {
+  const m = String(title || "").match(AI_RE);
+  if (!m) return { who: null, title };
+  const rest = String(title).slice(m[0].length).trim();
+  return { who: /gpt|джипити|гпт/i.test(m[1]) ? "gpt" : "claude", title: rest.charAt(0).toUpperCase() + rest.slice(1) };
+}
+/** Строка статуса поручения из заметки: «🤖 Claude Code: готово · ссылка». */
+export function aiStatus(t) {
+  const l = String(t.note || "").split("\n").find((x) => x.startsWith("🤖 "));
+  if (!l) return null;
+  const m = l.match(/^🤖 Claude Code: ([^·]+?)(?: · (\S+))?$/);
+  return m ? { text: m[1].trim(), url: m[2] || "" } : { text: l.slice(3), url: "" };
+}
+
 export const goalName = (id) => rows("pb_goals").find((g) => g.id === id)?.title || "";
 
 /* ---------- привычки ---------- */

@@ -2,7 +2,7 @@
 import { rows, add, patch, remove } from "./store.js";
 import { today, addDays } from "./db.js";
 import { $, $$, esc, toast, sheet, confirmBox, dRel, dShort, DICT } from "./ui.js";
-import { QUAD, quad, quadFlags, byDeadline, isUrgent, REPEAT, nextDay, REMIND, remindAt, remindLabel, goalName } from "./model.js";
+import { QUAD, quad, quadFlags, byDeadline, isUrgent, REPEAT, nextDay, REMIND, remindAt, remindLabel, goalName, WHO, splitWho, aiStatus } from "./model.js";
 
 export function deadline(t, td = today()) {
   if (!t.day) return "когда-нибудь";
@@ -37,6 +37,7 @@ export function taskRow(t, td = today()) {
     `<span class="tag ${q === 1 ? "gold" : q === 3 ? "terra" : ""}">${QUAD[q].t.toLowerCase()}</span>`,
     t.day !== td || t.time ? `<span${late ? ' style="color:var(--bad)"' : ""}>${esc(deadline(t, td))}</span>` : "",
     t.goal_id ? `<span>→ ${esc(goalName(t.goal_id))}</span>` : `<span>входящие</span>`,
+    t.assignee === "claude" ? `<span class="tag gold">Claude${aiStatus(t) ? " · " + esc(aiStatus(t).text) : ""}</span>` : t.assignee === "gpt" ? `<span class="tag gold">GPT</span>` : "",
     t.repeat ? "<span>🔁</span>" : "", t.remind_at && !t.reminded ? "<span>🔔</span>" : "", t.moves ? `<span>↪×${t.moves}</span>` : "",
   ].filter(Boolean).join("");
   return `<div class="task${t.done_at ? " done" : ""}" data-id="${t.id}"><button class="ck${t.done_at ? " on" : ""}" aria-label="Готово"></button>
@@ -52,11 +53,15 @@ export function bindTasks(root, onChange) {
 
 /** Карточка задачи (новая — если t без id). */
 export function taskSheet(t0, onChange) {
-  const isNew = !t0.id, t = { title: "", note: "", day: today(), time: "", area: "личное", important: false, urgent: false, repeat: "", goal_id: null, ...t0 };
+  const isNew = !t0.id, t = { title: "", note: "", day: today(), time: "", area: "личное", important: false, urgent: false, repeat: "", goal_id: null, assignee: "me", ...t0 };
+  let who = t.assignee || "me";
   let q = isNew && t0.important === undefined ? 2 : quad(t);
   const goals = rows("pb_goals").filter((g) => g.status !== "done");
   const s = sheet(`<h2>${isNew ? "Новая задача" : "Задача"}</h2>
     <textarea id="tt" rows="2" style="min-height:54px" placeholder="Что сделать?">${esc(t.title)}</textarea>
+    <label class="f">Кто делает</label><div class="seg" id="tw">${WHO.map(([k, l]) => `<button data-w="${k}" class="${who === k ? "on" : ""}">${l}</button>`).join("")}</div>
+    <p class="hint" id="twh" style="margin:4px 0 0">${who === "claude" ? "Claude Code начнёт сразу после сохранения, результат придёт уведомлением." : who === "gpt" ? "GPT увидит задачу, когда вы откроете его в ChatGPT." : ""}</p>
+    ${t.assignee === "claude" && aiStatus(t) ? `<p class="small" style="margin:6px 0 0">🤖 ${esc(aiStatus(t).text)}${aiStatus(t).url ? ` · <a href="${esc(aiStatus(t).url)}" target="_blank" rel="noopener">отчёт</a>` : ""}</p>` : ""}
     <label class="f">Квадрант</label><div class="chips" id="tq">${[1, 2, 3, 4].map((k) => `<button class="chip${q === k ? " on" : ""}" data-q="${k}">${QUAD[k].t}</button>`).join("")}</div>
     <div class="row2"><div><label class="f">Срок</label><input type="date" id="td" value="${t.day || ""}"></div><div><label class="f">Время</label><input type="time" id="tm" value="${t.time || ""}"></div></div>
     <div class="row" style="margin-top:6px"><button class="btn sm" id="nod">Без срока</button><button class="btn sm" data-d="0">Сегодня</button><button class="btn sm" data-d="1">Завтра</button></div>
@@ -70,18 +75,21 @@ export function taskSheet(t0, onChange) {
       ${t.moves ? `<p class="hint">Переносилась ${t.moves} раз. <a href="#" id="hist">История</a></p>` : ""}`}`);
   const el = s.el;
   if (isNew) setTimeout(() => $("#tt", el).focus(), 50);
+  const HINT = { me: "", claude: "Claude Code начнёт сразу после сохранения, результат придёт уведомлением.", gpt: "GPT увидит задачу, когда вы откроете его в ChatGPT." };
+  $$("#tw button", el).forEach((b) => (b.onclick = () => { who = b.dataset.w; $$("#tw button", el).forEach((x) => x.classList.toggle("on", x === b)); $("#twh", el).textContent = HINT[who]; }));
   let qTouched = false;
   $$("#tq .chip", el).forEach((b) => (b.onclick = () => { q = +b.dataset.q; qTouched = true; $$("#tq .chip", el).forEach((x) => x.classList.toggle("on", x === b)); }));
   $("#nod", el).onclick = () => { $("#td", el).value = ""; $("#tm", el).value = ""; };
   $$("[data-d]", el).forEach((b) => (b.onclick = () => ($("#td", el).value = addDays(today(), +b.dataset.d))));
   $("#ts", el).onclick = () => {
-    const title = $("#tt", el).value.trim(); if (!title) return toast("Напишите, что сделать", true);
+    let title = $("#tt", el).value.trim(); if (!title) return toast("Напишите, что сделать", true);
+    const sw = splitWho(title); if (sw.who) { title = sw.title; who = sw.who; }
     const day = $("#td", el).value || null, time = day ? $("#tm", el).value : "";
     const ro = $("#tr", el).value, ra = remindAt(day, time, ro);
-    const row = { title, note: $("#tn", el).value.trim(), day, time, ...(qTouched ? quadFlags(q) : { important: q <= 2, urgent: q === 1 || q === 3 ? !!t.urgent || q === 1 && !t.day : false }), repeat: $("#trp", el).value, goal_id: $("#tg", el).value || null, area: $("#ta", el).value };
+    const row = { title, note: $("#tn", el).value.trim(), day, time, ...(qTouched ? quadFlags(q) : { important: q <= 2, urgent: q === 1 || q === 3 ? !!t.urgent || q === 1 && !t.day : false }), repeat: $("#trp", el).value, goal_id: $("#tg", el).value || null, area: who === "me" ? $("#ta", el).value : "работа", assignee: who };
     if (ra !== (t.remind_at || null)) { row.remind_at = ra; row.reminded = false; }
     if (isNew) add("pb_tasks", { ...t0, ...row, in_plan: false, moves: 0 }); else patch("pb_tasks", t.id, row);
-    s.close(); toast(isNew ? "Задача добавлена" : "Сохранено"); onChange && onChange();
+    s.close(); toast(who === "claude" && (isNew || t.assignee !== "claude") ? "Отправлено Claude Code 🤖" : isNew ? "Задача добавлена" : "Сохранено"); onChange && onChange();
   };
   if (!isNew) {
     $("#tmv", el).onclick = () => { s.close(); setTimeout(() => moveSheet(t, onChange), 220); };
@@ -136,7 +144,7 @@ export function bindMatrix(main, re) {
 
 /* ====== экран «Задачи»: матрица всех актуальных задач, фильтры, «Сделанные задачи» ====== */
 const F = { vector: "", period: "all" }; // vector: "" — все, "none" — без вектора, иначе id вектора
-let doneMode = false;
+let doneMode = false, aiMode = false;
 const PERIODS = [["all", "Любой срок"], ["late", "Просрочено"], ["today", "Сегодня"], ["week", "7 дней"], ["month", "30 дней"], ["nodate", "Без срока"]];
 function byPeriod(t, td) {
   const d = doneMode ? String(t.done_at).slice(0, 10) : t.day;
@@ -164,7 +172,9 @@ function filterSheet(onChange) {
 }
 
 export function render(main, arg) {
-  if (arg === "done") { doneMode = true; history.replaceState(null, "", "#/tasks"); }
+  if (arg === "done") { doneMode = true; aiMode = false; history.replaceState(null, "", "#/tasks"); }
+  if (arg === "ai") { aiMode = true; history.replaceState(null, "", "#/tasks"); }
+  if (aiMode) return renderAI(main);
   const td = today(), all = rows("pb_tasks");
   const base = all.filter((t) => (doneMode ? t.done_at : !t.done_at));
   const list = base.filter((t) => byVector(t) && byPeriod(t, td));
@@ -174,6 +184,7 @@ export function render(main, arg) {
     <div class="row" style="margin:10px 0">
       <button class="btn sm${nF ? " pri" : ""}" id="flt">Фильтры${nF ? " · " + nF : ""}</button>
       <button class="btn sm${doneMode ? " pri" : ""}" id="dn">${doneMode ? "‹ Актуальные" : "Сделанные задачи"}</button>
+      <button class="btn sm" id="ai">Claude и GPT${aiCount() ? " · " + aiCount() : ""}</button>
       <span class="small muted grow" style="text-align:right">${list.length}${list.length !== base.length ? " из " + base.length : ""}</span></div>
     ${fLabel ? `<p class="small muted" style="margin:-4px 0 8px">${esc(fLabel)}</p>` : ""}
     ${matrixHtml(list, td)}
@@ -181,8 +192,36 @@ export function render(main, arg) {
   const re = () => render(main);
   $("#flt", main).onclick = () => filterSheet(re);
   $("#dn", main).onclick = () => { doneMode = !doneMode; F.period = "all"; re(); };
+  $("#ai", main).onclick = () => { aiMode = true; re(); };
   const add = $("#add", main); if (add) add.onclick = () => taskSheet(F.vector && F.vector !== "none" ? { goal_id: F.vector } : {}, re);
   bindMatrix(main, re);
+}
+
+/* ====== «Claude и GPT»: задачи нейросетей и их статусы ====== */
+const aiCount = () => rows("pb_tasks").filter((t) => !t.done_at && (t.assignee === "claude" || t.assignee === "gpt")).length;
+function renderAI(main) {
+  const td = today(), all = rows("pb_tasks");
+  const block = (who, label) => {
+    const open = all.filter((t) => t.assignee === who && !t.done_at).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    const done = all.filter((t) => t.assignee === who && t.done_at).sort((a, b) => String(b.done_at).localeCompare(String(a.done_at))).slice(0, 10);
+    return `<div class="cap">${label} · ${open.length}</div><div class="card flat">${[...open, ...done].map((t) => aiRow(t, td)).join("") || `<div class="empty">Задач нет</div>`}</div>`;
+  };
+  main.innerHTML = `<div class="top" style="margin-top:6px"><h1 style="margin:0">Claude и GPT</h1></div>
+    <div class="row" style="margin:10px 0"><button class="btn sm" id="back">‹ Все задачи</button></div>
+    ${block("claude", "Claude Code")}${block("gpt", "GPT")}
+    <button class="fab" id="add" aria-label="Новая задача">＋</button>`;
+  const re = () => render(main);
+  $("#back", main).onclick = () => { aiMode = false; re(); };
+  $("#add", main).onclick = () => taskSheet({ assignee: "claude" }, re);
+  bindTasks(main, re);
+}
+function aiRow(t, td) {
+  const st = aiStatus(t);
+  const tone = !st ? "" : /готово/.test(st.text) ? "color:var(--ok,#7bc47f)" : /ошибка|не отправлено/.test(st.text) ? "color:var(--bad)" : "color:var(--gold2)";
+  const meta = [t.assignee === "claude" ? `<span style="${tone}">${esc(st ? st.text : "ждёт отправки")}</span>` : "", t.done_at ? "<span>закрыта</span>" : "",
+    st && st.url ? `<a href="${esc(st.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">отчёт ↗</a>` : "", t.day ? `<span>${esc(deadline(t, td))}</span>` : ""].filter(Boolean).join("");
+  return `<div class="task${t.done_at ? " done" : ""}" data-id="${t.id}"><button class="ck${t.done_at ? " on" : ""}" aria-label="Готово"></button>
+    <div class="t"><div class="tt">${esc(t.title)}</div><div class="meta">${meta}</div></div></div>`;
 }
 
 /** Перетаскивание между квадрантами: мышью и пальцем (удержать ~0,3 с). */
