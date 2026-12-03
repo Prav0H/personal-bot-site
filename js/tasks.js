@@ -2,12 +2,11 @@
 import { rows, add, patch, remove } from "./store.js";
 import { today, addDays } from "./db.js";
 import { $, $$, esc, toast, sheet, confirmBox, dRel, dShort, DICT } from "./ui.js";
-import { QUAD, quad, quadFlags, byDeadline, isUrgent, REPEAT, nextDay, REMIND, remindAt, remindLabel, goalName, WHO, splitWho, aiStatus } from "./model.js";
+import { QUAD, quad, quadFlags, byDeadline, isUrgent, isLate, defaultRemind, REPEAT, nextDay, REMIND, remindAt, remindLabel, goalName, WHO, splitWho, aiStatus } from "./model.js";
 
 export function deadline(t, td = today()) {
   if (!t.day) return "когда-нибудь";
-  const late = t.day < td && !t.done_at;
-  return (late ? "просрочено · " : t.day > addDays(td, 2) ? "до " : "") + dRel(t.day, td) + (t.time ? " · " + t.time : "");
+  return (isLate(t) ? "просрочено · " : t.day > addDays(td, 2) ? "до " : "") + dRel(t.day, td) + (t.time ? " · " + t.time : "");
 }
 
 /** Отметить выполненной (с повтором — создаёт следующую). */
@@ -32,7 +31,7 @@ function guessRemind(t) {
 }
 
 export function taskRow(t, td = today()) {
-  const q = quad(t, td), late = t.day && t.day < td && !t.done_at;
+  const q = quad(t, td), late = isLate(t);
   const meta = [
     `<span class="tag ${q === 1 ? "gold" : q === 3 ? "terra" : ""}">${QUAD[q].t.toLowerCase()}</span>`,
     `<span${late ? ' style="color:var(--bad)"' : ""}>${esc(t.day === td && !t.time ? "сегодня" : deadline(t, td))}</span>`,
@@ -68,7 +67,7 @@ export function taskSheet(t0, onChange) {
       <div><label class="f">Срок</label><input type="date" id="td" value="${t.day || ""}"></div><div><label class="f">Время</label><input type="time" id="tm" value="${t.time || ""}"></div></div>
     <div class="row" style="margin-top:6px"><button class="btn sm" id="nod">Без срока</button><button class="btn sm" data-d="0">Сегодня</button><button class="btn sm" data-d="1">Завтра</button></div>
     <label class="f">Описание</label><textarea id="tn" placeholder="Подробности, ссылка на сайт…">${esc(t.note)}</textarea>${DICT}
-    <div class="row2"><div><label class="f">🔔 Напомнить</label><select id="tr">${REMIND.map(([v, l]) => `<option value="${v}" ${v === guessRemind(t) ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+    <div class="row2"><div><label class="f">🔔 Напомнить</label><select id="tr">${REMIND.map(([v, l]) => `<option value="${v}" ${v === (isNew ? defaultRemind(t.time) : guessRemind(t)) ? "selected" : ""}>${l}</option>`).join("")}</select></div>
       <div><label class="f">🔁 Повтор</label><select id="trp">${REPEAT.map(([v, l]) => `<option value="${v}" ${(t.repeat || "") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
     <div class="row" style="margin-top:12px"><button class="btn" data-close>Отмена</button><button class="btn pri grow" id="ts">${isNew ? "Добавить" : "Сохранить"}</button></div>
     ${isNew ? "" : `<div class="row2"><button class="btn" id="tmv">↪ Перенести</button><button class="btn danger" id="tx">Удалить</button></div>
@@ -78,6 +77,7 @@ export function taskSheet(t0, onChange) {
   $$("#tw button", el).forEach((b) => (b.onclick = () => { who = b.dataset.w; $$("#tw button", el).forEach((x) => x.classList.toggle("on", x === b)); $("#twh", el).textContent = HINT[who]; }));
   let qTouched = false;
   $$("#tq .chip", el).forEach((b) => (b.onclick = () => { q = +b.dataset.q; qTouched = true; $$("#tq .chip", el).forEach((x) => x.classList.toggle("on", x === b)); }));
+  $("#tm", el).onchange = (e) => { if (e.target.value && !$("#tr", el).value) $("#tr", el).value = "0"; }; // время указали — напомнить в это время
   $("#nod", el).onclick = () => { $("#td", el).value = ""; $("#tm", el).value = ""; };
   $$("[data-d]", el).forEach((b) => (b.onclick = () => ($("#td", el).value = addDays(today(), +b.dataset.d))));
   $("#ts", el).onclick = () => {
@@ -125,12 +125,13 @@ export function moveSheet(t, onChange, title = "Перенести задачу"
 }
 
 /* ====== матрица Эйзенхауэра (общая для векторов) ====== */
-export function matrixHtml(open, td = today(), showVec = true) {
+// rows = true — экран «Задачи» (03.12): четыре полосы на всю ширину друг под другом, порядок 1 → 3 → 2 → 4
+export function matrixHtml(open, td = today(), showVec = true, rows = false) {
   const Q = [[], [], [], [], []];
   open.forEach((t) => Q[quad(t, td)].push(t));
   Q.forEach((l) => l.sort(open[0]?.done_at ? (a, b) => String(b.done_at).localeCompare(String(a.done_at)) : byDeadline));
-  return `<div class="mx">${[1, 2, 3, 4].map((k) => `<div class="q ${QUAD[k].cls}" data-q="${k}"><div class="qh"><span>${QUAD[k].t}</span><b>${Q[k].length}</b></div><div class="qs">
-      ${Q[k].map((t) => `<div class="qi${t.done_at ? " done" : ""}" data-id="${t.id}"><button class="ck${t.done_at ? " on" : ""}" aria-label="Готово"></button><div><div class="tt">${esc(t.title)}</div><div class="s${!t.done_at && t.day && t.day < td ? " late" : ""}">${t.done_at ? "сделано " + dShort(String(t.done_at).slice(0, 10)) : esc(deadline(t, td))}${showVec && t.goal_id ? " · " + esc(goalName(t.goal_id)) : ""}</div></div></div>`).join("") || `<div class="s dim" style="font-size:11px;padding:6px 0">${QUAD[k].s}</div>`}</div><div class="more">листайте →</div></div>`).join("")}</div>`;
+  return `<div class="mx${rows ? " rows" : ""}">${(rows ? [1, 3, 2, 4] : [1, 2, 3, 4]).map((k) => `<div class="q ${QUAD[k].cls}" data-q="${k}"><div class="qh"><span>${QUAD[k].t}</span><b>${Q[k].length}</b></div><div class="qs">
+      ${Q[k].map((t) => `<div class="qi${t.done_at ? " done" : isLate(t) ? " late" : ""}" data-id="${t.id}"><button class="ck${t.done_at ? " on" : ""}" aria-label="Готово"></button><div><div class="tt">${esc(t.title)}</div><div class="s${isLate(t) ? " late" : ""}">${t.done_at ? "сделано " + dShort(String(t.done_at).slice(0, 10)) : esc(deadline(t, td))}${showVec && t.goal_id ? " · " + esc(goalName(t.goal_id)) : ""}</div></div></div>`).join("") || `<div class="s dim" style="font-size:11px;padding:6px 0">${QUAD[k].s}</div>`}</div><div class="more">листайте →</div></div>`).join("")}</div>`;
 }
 export function bindMatrix(main, re) {
   main._re = re;
@@ -152,7 +153,7 @@ function byPeriod(t, td) {
   if (F.period === "all") return true;
   if (F.period === "nodate") return !doneMode && !t.day;
   if (!d) return false;
-  if (F.period === "late") return !doneMode && d < td;
+  if (F.period === "late") return !doneMode && isLate(t);
   if (F.period === "today") return doneMode ? d === td : d <= td;
   const n = F.period === "week" ? 6 : 29;
   return doneMode ? d >= addDays(td, -n) : d <= addDays(td, n);
@@ -181,15 +182,16 @@ export function render(main, arg) {
   const list = base.filter((t) => byVector(t) && byPeriod(t, td));
   const nF = (F.vector ? 1 : 0) + (F.period !== "all" ? 1 : 0);
   const fLabel = [F.vector ? (F.vector === "none" ? "без вектора" : goalName(F.vector)) : "", F.period !== "all" ? PERIODS.find(([k]) => k === F.period)[1].toLowerCase() : ""].filter(Boolean).join(" · ");
-  main.innerHTML = `<div class="top" style="margin-top:6px"><h1 style="margin:0">${doneMode ? "Сделанные задачи" : "Задачи"}</h1><a class="small muted" href="#/settings" aria-label="Настройки">⚙</a></div>
-    <div class="row" style="margin:10px 0">
+  // 03.12: экран во всю высоту — верхняя панель «Фильтры · Сделанные · ИИ · +», под ней четыре полосы матрицы; большого плюса нет
+  main.classList.add("fit");
+  main.innerHTML = `<div class="top tk-top"><h1>${doneMode ? "Сделанные задачи" : "Задачи"}</h1><span class="small muted">${list.length}${list.length !== base.length ? " из " + base.length : ""}</span><a class="small muted" href="#/settings" aria-label="Настройки">⚙</a></div>
+    <div class="tk-bar">
       <button class="btn sm${nF ? " pri" : ""}" id="flt">Фильтры${nF ? " · " + nF : ""}</button>
-      <button class="btn sm${doneMode ? " pri" : ""}" id="dn">${doneMode ? "‹ Актуальные" : "Сделанные задачи"}</button>
-      <button class="btn sm" id="ai">Claude и GPT${aiCount() ? " · " + aiCount() : ""}</button>
-      <span class="small muted grow" style="text-align:right">${list.length}${list.length !== base.length ? " из " + base.length : ""}</span></div>
-    ${fLabel ? `<p class="small muted" style="margin:-4px 0 8px">${esc(fLabel)}</p>` : ""}
-    ${matrixHtml(list, td)}
-    ${doneMode ? "" : `<button class="fab" id="add" aria-label="Новая задача">＋</button>`}`;
+      <button class="btn sm${doneMode ? " pri" : ""}" id="dn">${doneMode ? "‹ Актуальные" : "Сделанные"}</button>
+      <button class="btn sm" id="ai">ИИ${aiCount() ? " · " + aiCount() : ""}</button>
+      ${doneMode ? "" : `<button class="btn sm pri plus" id="add" aria-label="Новая задача">＋</button>`}</div>
+    ${fLabel ? `<p class="small muted tk-f">${esc(fLabel)}</p>` : ""}
+    ${matrixHtml(list, td, true, true)}`;
   const re = () => render(main);
   $("#flt", main).onclick = () => filterSheet(re);
   $("#dn", main).onclick = () => { doneMode = !doneMode; F.period = "all"; re(); };
@@ -201,6 +203,7 @@ export function render(main, arg) {
 /* ====== «Claude и GPT»: задачи нейросетей и их статусы ====== */
 const aiCount = () => rows("pb_tasks").filter((t) => !t.done_at && (t.assignee === "claude" || t.assignee === "gpt")).length;
 function renderAI(main) {
+  main.classList.remove("fit");
   const td = today(), all = rows("pb_tasks");
   const block = (who, label) => {
     const open = all.filter((t) => t.assignee === who && !t.done_at).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
@@ -208,9 +211,8 @@ function renderAI(main) {
     return `<div class="cap">${label} · ${open.length}</div><div class="card flat">${[...open, ...done].map((t) => aiRow(t, td)).join("") || `<div class="empty">Задач нет</div>`}</div>`;
   };
   main.innerHTML = `<div class="top" style="margin-top:6px"><h1 style="margin:0">Claude и GPT</h1></div>
-    <div class="row" style="margin:10px 0"><button class="btn sm" id="back">‹ Все задачи</button></div>
-    ${block("claude", "Claude Code")}${block("gpt", "GPT")}
-    <button class="fab" id="add" aria-label="Новая задача">＋</button>`;
+    <div class="row" style="margin:10px 0"><button class="btn sm" id="back">‹ Все задачи</button><span class="grow"></span><button class="btn sm pri plus" id="add" aria-label="Новая задача">＋</button></div>
+    ${block("claude", "Claude Code")}${block("gpt", "GPT")}`;
   const re = () => render(main);
   $("#back", main).onclick = () => { aiMode = false; re(); };
   $("#add", main).onclick = () => taskSheet({ assignee: "claude" }, re);

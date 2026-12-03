@@ -8,6 +8,13 @@ export const QUAD = [null, { k: 1, t: "Срочное важное", s: "дел�
 export const isUrgent = (t, td = today()) => !!t.urgent || (t.priority !== 2 && !!t.day && t.day <= addDays(td, 1) && !t.done_at);
 export const quad = (t, td) => (t.important ? (isUrgent(t, td) ? 1 : 2) : isUrgent(t, td) ? 3 : 4);
 export const quadFlags = (q) => ({ important: q === 1 || q === 2, urgent: q === 1 || q === 3, priority: 2 });
+/** Просрочено (03.12): срок с временем — как только время прошло; без времени — со следующего дня. */
+export function isLate(t, now = new Date()) {
+  if (!t.day || t.done_at) return false;
+  const td = now.toLocaleDateString("en-CA");
+  if (t.day !== td) return t.day < td;
+  return !!t.time && t.time <= now.toTimeString().slice(0, 5);
+}
 /** Сортировка по дедлайну: раньше — выше; без срока — в конце. */
 export const byDeadline = (a, b) => (a.day || "9999") .localeCompare(b.day || "9999") || (a.time || "99").localeCompare(b.time || "99") || String(a.created_at).localeCompare(String(b.created_at));
 
@@ -21,7 +28,9 @@ export function nextDay(day, repeat) {
   else return null;
   return d.toLocaleDateString("en-CA");
 }
-export const REMIND = [["", "Не напоминать"], ["0", "В момент"], ["15", "За 15 минут"], ["60", "За час"], ["1440", "За день, в 18:00"], ["m10", "Утром в 10:00"]];
+// 03.12: у задачи со временем напоминание по умолчанию — «В момент» (раньше было «Не напоминать», и уведомления не приходили)
+export const defaultRemind = (time) => (time ? "0" : "");
+export const REMIND = [["", "Не напоминать"],["0", "В момент"], ["15", "За 15 минут"], ["60", "За час"], ["1440", "За день, в 18:00"], ["m10", "Утром в 10:00"]];
 /** Время напоминания (ISO) по дате, времени и варианту. */
 export function remindAt(day, time, opt) {
   if (!day || opt === "" || opt == null) return null;

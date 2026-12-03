@@ -286,3 +286,25 @@ details summary{cursor:pointer;list-style:none} details summary::-webkit-details
 /* 02.12: вектор · срок · время в одну строку */
 .row3{display:grid;grid-template-columns:1.25fr 1.2fr .8fr;gap:6px;margin-top:2px}
 .row3>div{min-width:0}.row3 select,.row3 input{width:100%;min-width:0;box-sizing:border-box;padding-left:8px;padding-right:4px;font-size:13px}
+
+/* 03.12: экран «Задачи» во всю высоту — четыре полосы матрицы друг под другом, внутри листать вправо */
+main.fit{display:flex;flex-direction:column;overflow:hidden;padding-bottom:8px}
+main.fit>*{flex:none}
+.tk-top{margin-top:4px;gap:8px}
+.tk-top h1{margin:0;flex:1}
+.tk-bar{display:flex;gap:6px;align-items:center;margin:8px 0}
+.tk-bar .btn{flex:1;min-width:0;white-space:nowrap}
+.btn.plus{flex:none!important;width:40px;padding-left:0;padding-right:0;font-size:19px;line-height:1}
+.tk-f{margin:-2px 0 6px}
+main.fit .mx.rows{flex:1;min-height:0;grid-template-columns:1fr;grid-template-rows:repeat(4,minmax(0,1fr));gap:6px}
+.mx.rows .q{height:auto;min-height:0;padding:7px 10px 4px}
+.mx.rows .q .qh{margin-bottom:3px}
+.mx.rows .qs{column-width:calc(100cqw - 20px);column-gap:20px}
+.mx.rows .qi{padding:4px 0}
+/* просроченные — красным */
+.qi.late .tt{color:var(--bad)}
+.qi.late .ck{border-color:var(--bad)}
+main.fit{padding-top:calc(16px + var(--top))}
+.mx.rows .q{position:relative}
+.mx.rows .q .more{position:absolute;right:10px;bottom:4px;padding:0}
+.mx.rows .qi{padding:3px 0}

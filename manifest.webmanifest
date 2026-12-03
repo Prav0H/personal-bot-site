@@ -3,7 +3,7 @@
   "short_name": "Кайрос",
   "description": "Личный помощник: план дня, матрица задач, цели, финансы",
   "lang": "ru",
-  "start_url": "./#/today",
+  "start_url": "./#/tasks",
   "scope": "./",
   "display": "standalone",
   "background_color": "#15120f",

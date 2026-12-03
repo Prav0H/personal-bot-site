@@ -21,7 +21,7 @@ export const VERSION = "3.0";
 const PAGES = { tasks, vectors, vector: vectors, in: inb, plan, inbox, settings, siri };
 const ALIAS = { goals: "vectors", goal: "vector", today: "plan", evening: "plan", calendar: "plan", ideas: "in" }; // старые ссылки «Цели» ведут в «Векторы»
 const TAB = { vector: "vectors", inbox: "in", settings: "tasks", siri: "tasks" };
-const TABS = [["plan", "План"], ["tasks", "Задачи"], ["mic", ""], ["vectors", "Векторы"], ["in", "Входящие"]]; // порядок утверждён Левоном 01.12
+const TABS = [["tasks", "Задачи"], ["in", "Входящие"], ["mic", ""], ["vectors", "Векторы"], ["plan", "План"]]; // порядок утверждён Левоном 03.12, голос — посередине
 const app = $("#app");
 
 function shell() {
@@ -40,6 +40,7 @@ function route(keepScroll) {
   const main = $("#main"), key = page + "/" + (arg || "");
   const y = keepScroll === true && key === current ? main.scrollTop : 0;
   current = key;
+  main.classList.remove("fit"); // «Задачи» во всю высоту — только на своём экране
   try { PAGES[page].render(main, arg ? decodeURIComponent(arg) : undefined); }
   catch (e) { console.error(e); main.innerHTML = `<div class="card"><h2>Что-то пошло не так</h2><p class="muted">${esc(e.message)}</p><button class="btn wide" onclick="location.reload()">Обновить</button></div>`; }
   main.scrollTop = y;
@@ -70,7 +71,7 @@ async function boot() {
   if (!cached) app.innerHTML = `<div class="boot">Собираю ваши записи…</div>`;
   await store.init(S.uid);
   shell();
-  if (!location.hash || location.hash === "#/") location.hash = "#/plan";
+  if (!location.hash || location.hash === "#/" || location.hash === "#/today") location.hash = "#/tasks"; // 03.12: при открытии — «Задачи»
   route();
   // векторы Дентдилер и Потолочники + задачи из центра — один раз, после свежих данных из базы
   let seeded = false;
@@ -78,6 +79,9 @@ async function boot() {
   trySeed();
   store.onChange((kind) => { syncBadge(); if (kind === "remote") { trySeed(); if (seeded && rows0("pb_inbox").length) inb.phrasesToTasks(); } if (kind === "remote" && !document.querySelector(".sheet-wrap") && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) route(true); });
   syncBadge(); addEventListener("online", syncBadge); addEventListener("offline", syncBadge);
+  // раз в минуту и при возврате в приложение — перерисовать, чтобы просрочка краснела вовремя (не мешаем, если открыта карточка или ввод)
+  const tickRefresh = () => { if (document.visibilityState === "visible" && !document.querySelector(".sheet-wrap") && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) route(true); };
+  setInterval(tickRefresh, 60e3); document.addEventListener("visibilitychange", tickRefresh);
 }
 
 window.addEventListener("hashchange", () => route());
