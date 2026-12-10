@@ -1,54 +1,38 @@
-// Вход: тот же аккаунт, что в Tropos — по коду из 4 цифр или по почте и паролю.
+// Вход: тот же аккаунт, что в Tropos — только по коду (4 или 6 цифр, как в Tropos; имя не выбирается) или по почте и паролю.
 import { sb, tg } from "./db.js";
 import { $, $$, esc } from "./ui.js";
 
 const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem("pb_" + k); localStorage.setItem("pb_" + k, v); } catch (e) { return null; } };
 
 export async function loginScreen(app, onDone, msg = "") {
-  app.innerHTML = `<div class="login"><div class="logo"><img src="icons/icon-192.png" alt="">КАЙРОС</div><div id="lb"><div class="boot">Загрузка…</div></div>
+  pref("people", ""); pref("last", ""); // прежний экран хранил имена на телефоне
+  app.innerHTML = `<div class="login"><div class="logo"><img src="icons/icon-192.png" alt="">КАЙРОС</div><div id="lb"></div>
     <p class="hint center" style="margin-top:14px">Код нужен последний раз — дальше Кайрос открывается на этом телефоне сам, без кода.</p>
     <button class="btn ghost sm" id="byMail" style="margin-top:4px;opacity:.6">или по почте и паролю</button></div>`;
   $("#byMail").onclick = () => mailForm(app, onDone);
-  let people = [];
-  try { people = JSON.parse(pref("people") || "[]"); } catch (e) { people = []; }
-  const fresh = tg({ login: "people" }).then((j) => { pref("people", JSON.stringify(j.people || [])); return j.people || []; });
-  if (!people.length) { try { people = await fresh; } catch (e) { return mailForm(app, onDone, e.message); } } else fresh.catch(() => {});
-  // Кайрос — только для Левона: остальных людей Tropos не показываем
-  const me = people.filter((p) => /левон/i.test(p.name));
-  if (me.length) people = me;
-  if (!people.length) return mailForm(app, onDone, "Код для входа ещё не задан — войдите по почте и паролю или задайте код в Tropos (Профиль).");
   const lb = $("#lb");
-  const chooser = () => {
-    lb.innerHTML = `<h2>Кто входит?</h2>${msg ? `<p class="pin-err">${esc(msg)}</p>` : ""}<div class="who">${people.map((p) => `<button data-p="${p.id}"><span class="ava">${esc(p.name.split(" ").map((x) => x[0]).join("").slice(0, 2))}</span>${esc(p.name)}</button>`).join("")}</div>
-      <p class="hint">Тот же код, что для входа в Tropos.</p>`;
-    $$("[data-p]", lb).forEach((b) => (b.onclick = () => keypad(people.find((p) => p.id === b.dataset.p))));
+  let len = pref("pin_len") === "6" ? 6 : 4, code = "", busy = false;
+  const dots = () => $$(".pin-dots i", lb).forEach((x, i) => x.classList.toggle("on", i < code.length));
+  const draw = (err = "") => {
+    code = "";
+    lb.innerHTML = `<h2 class="center">Введите код</h2><p class="muted center small">Тот же код, что для входа в Tropos</p>
+      <div class="pin-dots">${"<i></i>".repeat(len)}</div><div class="pin-err">${esc(err)}</div>
+      <div class="pin-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, "", 0, "⌫"].map((k) => (k === "" ? "<span></span>" : `<button data-k="${k}" aria-label="${k === "⌫" ? "Стереть" : k}">${k}</button>`)).join("")}</div>`;
+    $$("[data-k]", lb).forEach((b) => (b.onclick = () => press(b.dataset.k)));
   };
-  const keypad = (p, err = "") => {
-    pref("last", p.id);
-    let code = "";
-    lb.innerHTML = `${people.length > 1 ? `<button class="btn ghost" id="back">← Другой человек</button>` : ""}<h2 class="center">${esc(p.name)}</h2><p class="muted center small">Код из 4 цифр — как в Tropos</p>
-      <div class="pin-dots">${"<i></i>".repeat(4)}</div><div class="pin-err">${esc(err)}</div>
-      <div class="pin-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, "", 0, "⌫"].map((k) => (k === "" ? "<span></span>" : `<button data-k="${k}">${k}</button>`)).join("")}</div>`;
-    $("#back", lb) && ($("#back", lb).onclick = chooser);
-    const dots = () => $$(".pin-dots i", lb).forEach((x, i) => x.classList.toggle("on", i < code.length));
-    const go = async () => {
-      lb.style.opacity = ".5";
-      try {
-        const j = await tg({ login: "pin", person_id: p.id, pin: code });
-        const { error } = await sb.auth.verifyOtp({ token_hash: j.token_hash, type: "magiclink" });
-        if (error) throw new Error(error.message);
-        try { localStorage.setItem("pb_name", p.name); } catch (e) {}
-        onDone();
-      } catch (e) { lb.style.opacity = ""; keypad(p, e.message); $(".pin-dots", lb).classList.add("shake"); }
-    };
-    $$("[data-k]", lb).forEach((b) => (b.onclick = () => {
-      const k = b.dataset.k;
-      if (k === "⌫") code = code.slice(0, -1); else if (code.length < 4) code += k;
-      dots(); if (code.length === 4) go();
-    }));
+  const go = async () => {
+    busy = true; lb.style.opacity = ".5";
+    try {
+      const j = await tg({ login: "code", code });
+      const { error } = await sb.auth.verifyOtp({ token_hash: j.token_hash, type: "magiclink" });
+      if (error) throw new Error(error.message);
+      try { const { data: { user } } = await sb.auth.getUser(); const pr = await sb.from("profiles").select("name").eq("id", user.id).maybeSingle(); if (pr.data && pr.data.name) pref("name", pr.data.name); } catch (e) {} // имя для приветствия
+      onDone();
+    } catch (e) { busy = false; lb.style.opacity = ""; draw(e.message); $(".pin-dots", lb).classList.add("shake"); }
   };
-  const last = people.find((p) => p.id === pref("last"));
-  if (people.length === 1) keypad(people[0], msg); else if (last && !msg) keypad(last); else chooser();
+  const press = (k) => { if (busy) return; if (k === "⌫") code = code.slice(0, -1); else if (code.length < len) code += k; dots(); if (code.length === len) go(); };
+  draw(msg);
+  tg({ login: "cfg" }).then((j) => { const n = j.len === 6 ? 6 : 4; pref("pin_len", String(n)); if (n !== len && !code && $(".pin-pad", lb)) { len = n; draw(msg); } }).catch(() => {});
 }
 
 function mailForm(app, onDone, msg = "") {
